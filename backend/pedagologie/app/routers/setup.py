@@ -43,12 +43,13 @@ def get_setup_status(db: Session = Depends(get_db)):
     cours_count = db.query(func.count(Cours.id_cours)).scalar()
     
     # Déterminer si l'initialisation est complète
-    # Critères: année active + classes + matières + au moins 1 prof
+    # Critères: année active + au moins 1 classe.
+    # (Les matières et les profs sont ajoutés APRÈS l'assistant de
+    #  configuration : les exiger ici renvoyait l'utilisateur sur
+    #  l'assistant à chaque rechargement, d'où les doublons.)
     is_initialized = (
         annee_active is not None and
-        classes_count > 0 and
-        matieres_count > 0 and
-        profs_count > 0
+        classes_count > 0
     )
     
     return {

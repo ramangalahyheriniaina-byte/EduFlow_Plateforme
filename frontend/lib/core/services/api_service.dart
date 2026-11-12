@@ -9,11 +9,19 @@ class ApiService {
   ApiService._internal();
 
   // Configuration
-  static const String baseUrl = 'http://localhost:8000'; // FastAPI pédagogie
+  // Surchargeable au build :
+  // flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:8000',
+  ); // FastAPI pédagogie
   static const String apiVersion = '/api/v1';
 
   // Stockage du token
   String? _token;
+
+  /// Token JWT de l'utilisateur connecté (null si non connecté).
+  String? get token => _token;
 
   void setToken(String token) {
     _token = token;
@@ -160,15 +168,25 @@ class ApiService {
       throw Exception('Ressource non trouvée');
     } else {
       print('❌ Error response: ${response.body}');
+      // On conserve le message du serveur (champ "detail" de FastAPI) pour
+      // pouvoir l'afficher tel quel (ex: « Un professeur avec cet email existe déjà »).
+      String message = 'Erreur ${response.statusCode}: ${response.body}';
       try {
         final error = jsonDecode(response.body);
-        if (error is Map && error.containsKey('detail')) {
-          throw Exception(error['detail']);
+        if (error is Map && error['detail'] != null) {
+          final detail = error['detail'];
+          if (detail is List) {
+            message = detail
+                .map((e) => e is Map ? (e['msg'] ?? e).toString() : e.toString())
+                .join(', ');
+          } else {
+            message = detail.toString();
+          }
         }
-        throw Exception('Erreur ${response.statusCode}: $error');
       } catch (_) {
-        throw Exception('Erreur ${response.statusCode}: ${response.body}');
+        // corps non JSON : on garde le message générique
       }
+      throw Exception(message);
     }
   }
 }

@@ -23,6 +23,13 @@ class SeanceCreate(SeanceBase):
     statut: StatutSeance = Field(default=StatutSeance.PREVU, description="Statut de la séance")
 
 
+class SeanceSerieCreate(SeanceBase):
+    """Création d'une séance répétée chaque semaine (même jour, mêmes heures)"""
+    repeter_jusqu_au: date = Field(
+        ..., description="Dernière date de répétition (incluse)"
+    )
+
+
 class SeanceUpdate(BaseModel):
     """Schéma pour la mise à jour d'une séance"""
     id_cours: int | None = Field(None, description="ID du cours")
@@ -36,6 +43,7 @@ class SeanceResponse(SeanceBase):
     """Schéma pour la réponse d'une séance"""
     id_seance: int
     statut: StatutSeance
+    serie_id: Optional[str] = None  # commun aux séances d'une même répétition
     cours: Optional[CoursResponse] = None  # AJOUT CRITIQUE ! (avec 's' à cours)
 
     class Config:

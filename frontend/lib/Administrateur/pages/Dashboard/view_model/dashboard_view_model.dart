@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:apk_web_eduflow/core/services/api_service.dart';
 import '../../edt/services/edt_service.dart';
-import '../../Cours/services/cours_service.dart';
+import '../../cours/services/cours_service.dart';
 import '../../../core/status_enum.dart';
 import '../../edt/Model/edtModel.dart';
-import '../../Cours/models/cours_model.dart';
-import '../../Cours/models/classe_model.dart';
+import '../../cours/models/cours_model.dart';
+import '../../cours/models/classe_model.dart';
 import '../Model/dashboard_model.dart';
 
 class DashboardViewModel extends ChangeNotifier {
@@ -41,11 +41,14 @@ class DashboardViewModel extends ChangeNotifier {
       final seancesResponse = await _edtService.getAllSeances();
       print('📊 DashboardVM: ${seancesResponse.length} séances chargées');
 
-      // 2. Extraire les cours
-      final Set<Cours> coursSet = {};
+      // 2. Extraire les cours (UN SEUL par cours : toutes les séances d'un même
+      //    cours pointent vers le même id, sans cela le cours apparaissait
+      //    autant de fois que de séances)
+      final Map<int, Cours> coursParId = {};
       for (var seance in seancesResponse) {
-        if (seance.cours != null) {
-          coursSet.add(seance.cours!);
+        final c = seance.cours;
+        if (c != null && c.idCours != null) {
+          coursParId[c.idCours!] = c;
         }
       }
 
@@ -56,7 +59,7 @@ class DashboardViewModel extends ChangeNotifier {
 
       // 4. Assigner
       _seances = seancesResponse;
-      _cours = coursSet.toList();
+      _cours = coursParId.values.toList();
       _classes = classesResponse;
 
       print('📊 DashboardVM: Données mises à jour - ${_seances.length} séances, ${_cours.length} cours');
@@ -257,8 +260,19 @@ class DashboardViewModel extends ChangeNotifier {
     }
 
     return _cours.map((c) {
+      // Nom de la classe : dans la matière, sinon retrouvé via son identifiant
+      String nomClasse = c.matiere?.classe?.nomClasse ?? c.classe?.nomClasse ?? '';
+      if (nomClasse.isEmpty) {
+        for (final classe in _classes) {
+          if (classe.idClasse == c.matiere?.idClasse) {
+            nomClasse = classe.nomClasse;
+            break;
+          }
+        }
+      }
+
       return AvancementCours(
-        nomClasse: c.matiere?.classe?.nomClasse ?? 'N/A',
+        nomClasse: nomClasse.isEmpty ? 'N/A' : nomClasse,
         nomMatiere: c.matiere?.nomMatiere ?? 'N/A',
         progression: c.progression,
         couleur: _getCouleurProgression(c.progression),

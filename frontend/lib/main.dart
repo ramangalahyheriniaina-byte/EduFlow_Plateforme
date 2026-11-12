@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 
 import 'Administrateur/core/navigation_view_model.dart';
 import 'Administrateur/layout/main_layout.dart';
-import 'Administrateur/pages/Cours/view_models/cours_view_model.dart';
+import 'Administrateur/pages/cours/view_models/cours_view_model.dart';
 import 'Administrateur/pages/Dashboard/view_model/dashboard_view_model.dart';
 import 'Administrateur/pages/edt/view_model/edt_view_model.dart';
 
+import 'auth/view/forgot_password_view.dart';
 import 'auth/view/login.dart';
+import 'auth/view/register_view.dart';
 import 'auth/view/welcome_view.dart';
 import 'auth/view_model/login_view_model.dart';
 
@@ -52,6 +54,20 @@ class EduFlowApp extends StatelessWidget {
           );
         }
 
+        // Route création de compte
+        if (settings.name == '/register') {
+          return MaterialPageRoute(
+            builder: (context) => const RegisterView(),
+          );
+        }
+
+        // Route mot de passe oublié
+        if (settings.name == '/forgot-password') {
+          return MaterialPageRoute(
+            builder: (context) => const ForgotPasswordView(),
+          );
+        }
+
         // Routes admin avec paramètres
         if (settings.name == '/admin' ||
             settings.name == '/prof/home' ||
@@ -64,6 +80,7 @@ class EduFlowApp extends StatelessWidget {
             builder: (context) => MainLayout(
               userId: args?['userId'] ?? '',
               userName: args?['userName'] ?? '',
+              userRole: args?['role'],
             ),
           );
         }

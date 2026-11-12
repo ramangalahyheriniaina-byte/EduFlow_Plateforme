@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/navigation_view_model.dart';
-import '../pages/dashboard/view_model/dashboard_view_model.dart';  // ✅ CHANGÉ
+import '../pages/Dashboard/view_model/dashboard_view_model.dart';  // ✅ CHANGÉ
 import '../app/routes.dart';
 
 class Sidebar extends StatelessWidget {

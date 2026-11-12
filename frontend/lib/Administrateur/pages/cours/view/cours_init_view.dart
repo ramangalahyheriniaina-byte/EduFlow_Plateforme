@@ -494,24 +494,34 @@ class _CoursInitViewState extends State<CoursInitView> {
     final endYear =
         int.parse(_endYearController.text);
 
-    await viewModel.initialiserAnneeScolaire(
+    final succes = await viewModel.initialiserAnneeScolaire(
       startYear: startYear,
       endYear: endYear,
       nomsClasses: _classesACreer,
     );
 
-    if (mounted) {
-      if (widget.onComplete != null) {
-        widget.onComplete!();
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                const CoursListView(),
-          ),
-        );
-      }
+    if (!mounted) return;
+
+    // En cas d'échec on reste sur l'assistant et on affiche l'erreur
+    if (!succes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(viewModel.error ?? 'Erreur lors de l\'initialisation'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (widget.onComplete != null) {
+      widget.onComplete!();
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const CoursListView(),
+        ),
+      );
     }
   }
 }

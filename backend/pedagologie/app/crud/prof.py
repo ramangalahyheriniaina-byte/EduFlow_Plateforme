@@ -1,6 +1,7 @@
 """
 Opérations CRUD pour le professeur
 """
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.models.prof import Prof
 from app.schemas.prof import ProfCreate, ProfUpdate
@@ -19,6 +20,17 @@ def get_profs(db: Session, skip: int = 0, limit: int = 100):
 def get_prof_by_nom(db: Session, nom_prof: str):
     """Récupère un professeur par son nom"""
     return db.query(Prof).filter(Prof.nom_prof == nom_prof).first()
+
+
+def get_prof_by_email(db: Session, email: str):
+    """Récupère un professeur par son email (insensible à la casse)"""
+    if not email:
+        return None
+    return (
+        db.query(Prof)
+        .filter(func.lower(Prof.email) == email.strip().lower())
+        .first()
+    )
 
 
 def create_prof(db: Session, prof: ProfCreate):

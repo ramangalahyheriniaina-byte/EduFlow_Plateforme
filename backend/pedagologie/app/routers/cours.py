@@ -11,6 +11,7 @@ from app.models.cours import StatutCours
 from app.crud import cours as crud
 from app.crud import matiere as crud_matiere
 from app.crud import prof as crud_prof
+from app.crud import progression
 
 router = APIRouter(
     prefix="/cours",
@@ -24,7 +25,8 @@ def list_cours(
     limit: int = 100,
     db: Session = Depends(get_db)
 ):
-    """Liste tous les cours"""
+    """Liste tous les cours (progression recalculée à l'instant)"""
+    progression.recalculer(db)
     return crud.get_all_cours(db, skip=skip, limit=limit)
 
 
@@ -38,6 +40,7 @@ def list_cours_by_prof(prof_id: int, db: Session = Depends(get_db)):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Professeur {prof_id} non trouvé"
         )
+    progression.recalculer(db)
     return crud.get_cours_by_prof(db, prof_id)
 
 
@@ -63,6 +66,7 @@ def list_cours_by_statut(statut: StatutCours, db: Session = Depends(get_db)):
 @router.get("/{cours_id}", response_model=CoursResponse)
 def get_cours(cours_id: int, db: Session = Depends(get_db)):
     """Récupère un cours par son ID"""
+    progression.recalculer(db, {cours_id})
     cours = crud.get_cours(db, cours_id)
     if not cours:
         raise HTTPException(

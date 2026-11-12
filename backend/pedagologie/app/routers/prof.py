@@ -25,6 +25,18 @@ def list_profs(
     return crud.get_profs(db, skip=skip, limit=limit)
 
 
+@router.get("/by-email", response_model=ProfResponse)
+def get_prof_by_email(email: str, db: Session = Depends(get_db)):
+    """Récupère le professeur lié à un email (compte utilisateur)"""
+    prof = crud.get_prof_by_email(db, email)
+    if not prof:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Aucun professeur n'est lié à cet email"
+        )
+    return prof
+
+
 @router.get("/{prof_id}", response_model=ProfResponse)
 def get_prof(prof_id: int, db: Session = Depends(get_db)):
     """Récupère un professeur par son ID"""
@@ -39,7 +51,12 @@ def get_prof(prof_id: int, db: Session = Depends(get_db)):
 
 @router.post("/", response_model=ProfResponse, status_code=status.HTTP_201_CREATED)
 def create_prof(prof: ProfCreate, db: Session = Depends(get_db)):
-    """Crée un nouveau professeur"""
+    """Crée un nouveau professeur (l'email doit être unique)"""
+    if prof.email and crud.get_prof_by_email(db, prof.email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Un professeur avec cet email existe déjà"
+        )
     return crud.create_prof(db, prof)
 
 
@@ -49,7 +66,14 @@ def update_prof(
     prof: ProfUpdate,
     db: Session = Depends(get_db)
 ):
-    """Met à jour un professeur"""
+    """Met à jour un professeur (l'email doit rester unique)"""
+    if prof.email:
+        autre = crud.get_prof_by_email(db, prof.email)
+        if autre and autre.id_prof != prof_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Un autre professeur utilise déjà cet email"
+            )
     db_prof = crud.update_prof(db, prof_id, prof)
     if not db_prof:
         raise HTTPException(

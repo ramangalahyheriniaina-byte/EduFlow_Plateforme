@@ -3,13 +3,17 @@ import 'package:provider/provider.dart';
 import '../../../core/status_enum.dart';
 import '../../../core/navigation_view_model.dart';
 import '../../../app/routes.dart';
-import '../../Cours/models/cours_model.dart';
-import '../../Cours/models/classe_model.dart';
-import '../../Cours/view_models/cours_view_model.dart';
+import '../../cours/models/cours_model.dart';
+import '../../cours/models/classe_model.dart';
+import '../../cours/view_models/cours_view_model.dart';
 import '../view_model/edt_view_model.dart';
 
 class EdtView extends StatefulWidget {
-  const EdtView({super.key});
+  /// true : consultation seule (étudiant, professeur) -> pas de formulaire
+  /// d'ajout de séance. false : administrateur (création possible).
+  final bool readOnly;
+
+  const EdtView({super.key, this.readOnly = false});
 
   @override
   State<EdtView> createState() => _EdtViewState();
@@ -19,6 +23,11 @@ class _EdtViewState extends State<EdtView> {
   final TextEditingController debutCtrl = TextEditingController();
   final TextEditingController finCtrl = TextEditingController();
   String jourSelectionne = "Lundi";
+
+  // Répétition hebdomadaire : la séance est recréée chaque semaine
+  // jusqu'à la date choisie (par défaut : fin de l'année scolaire).
+  bool repeterChaqueSemaine = false;
+  DateTime? repeterJusquAu;
 
   @override
   void initState() {
@@ -62,6 +71,18 @@ class _EdtViewState extends State<EdtView> {
       });
     }
 
+    // Consultation seule : on affiche directement une classe (la première),
+    // pour ne pas mélanger les séances de toutes les classes.
+    if (widget.readOnly &&
+        edtVM.selectedClasse == null &&
+        coursVM.classes.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && edtVM.selectedClasse == null) {
+          edtVM.changerClasse(coursVM.classes.first);
+        }
+      });
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
@@ -80,9 +101,11 @@ class _EdtViewState extends State<EdtView> {
                 const SizedBox(height: 24),
               ],
 
-              // FORMULAIRE AJOUT
-              _buildFormulaire(coursDisponibles, edtVM, coursVM, navVM, context),
-              const SizedBox(height: 32),
+              // FORMULAIRE AJOUT (administrateur uniquement)
+              if (!widget.readOnly) ...[
+                _buildFormulaire(coursDisponibles, edtVM, coursVM, navVM, context),
+                const SizedBox(height: 32),
+              ],
 
               // PLANNING HEBDOMADAIRE
               _buildPlanningHebdomadaire(edtVM),
@@ -100,8 +123,8 @@ class _EdtViewState extends State<EdtView> {
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text(
+          children: [
+            const Text(
               'Emploi du Temps',
               style: TextStyle(
                 fontSize: 28,
@@ -109,10 +132,12 @@ class _EdtViewState extends State<EdtView> {
                 color: Color(0xFF1E293B),
               ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
-              'Organisez vos cours de manière optimale',
-              style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+              widget.readOnly
+                  ? 'Emploi du temps de la semaine (consultation)'
+                  : 'Organisez vos cours de manière optimale',
+              style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
             ),
           ],
         ),
@@ -252,6 +277,10 @@ class _EdtViewState extends State<EdtView> {
               Expanded(child: _buildCoursField(coursDisponibles, edtVM)),
             ],
           ),
+          const SizedBox(height: 16),
+
+          // RÉPÉTITION CHAQUE SEMAINE
+          _buildRepetition(edtVM, coursVM),
           const SizedBox(height: 24),
 
           // BOUTON AJOUTER
@@ -283,11 +312,35 @@ class _EdtViewState extends State<EdtView> {
                   jourSelectionne,
                 );
 
+                // Répétition chaque semaine : date de fin et nombre de séances
+                DateTime? jusquAu;
+                int nbSeances = 1;
+                if (repeterChaqueSemaine) {
+                  jusquAu = repeterJusquAu ?? _finParDefaut(coursVM, dateSeance);
+                  nbSeances = _nombreOccurrences(dateSeance, jusquAu);
+
+                  if (nbSeances < 1 || nbSeances > 80) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          nbSeances < 1
+                              ? 'La date de fin de répétition est avant la première séance'
+                              : 'Maximum 80 séances : choisissez une date de fin plus proche',
+                        ),
+                        backgroundColor: Colors.red,
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                    return;
+                  }
+                }
+
                 await edtVM.ajouterSeance(
                   cours: edtVM.coursSelectionne!,
                   dateSeance: dateSeance,
                   heureDebut: debutCtrl.text,
                   heureFin: finCtrl.text,
+                  repeterJusquAu: jusquAu,
                 );
 
                 // Gérer le succès/erreur
@@ -302,25 +355,31 @@ class _EdtViewState extends State<EdtView> {
                 } else {
                   debutCtrl.clear();
                   finCtrl.clear();
+                  setState(() {
+                    repeterChaqueSemaine = false;
+                    repeterJusquAu = null;
+                  });
 
                   // Activer le dashboard SANS navigation auto
                   navVM.markEdtExists(true);
 
                   // Message de succès simple pendant 2 secondes
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Row(
                         children: [
-                          Icon(Icons.check_circle, color: Colors.white, size: 20),
-                          SizedBox(width: 10),
+                          const Icon(Icons.check_circle, color: Colors.white, size: 20),
+                          const SizedBox(width: 10),
                           Text(
-                            'Séance ajoutée avec succès !',
-                            style: TextStyle(fontWeight: FontWeight.w500),
+                            nbSeances > 1
+                                ? '$nbSeances séances ajoutées (chaque semaine) !'
+                                : 'Séance ajoutée avec succès !',
+                            style: const TextStyle(fontWeight: FontWeight.w500),
                           ),
                         ],
                       ),
-                      backgroundColor: Color(0xFF10B981),
-                      duration: Duration(seconds: 2), // Juste 2 secondes
+                      backgroundColor: const Color(0xFF10B981),
+                      duration: const Duration(seconds: 2), // Juste 2 secondes
                       behavior: SnackBarBehavior.floating,
                     ),
                   );
@@ -521,15 +580,39 @@ class _EdtViewState extends State<EdtView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            seance.cours?.matiere?.nomMatiere ?? 'Matière',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF1E293B),
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  seance.cours?.matiere?.nomMatiere ?? 'Matière',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1E293B),
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (seance.estRepetee == true)
+                const Padding(
+                  padding: EdgeInsets.only(left: 4),
+                  child: Tooltip(
+                    message: 'Répétée chaque semaine',
+                    child: Icon(Icons.repeat, size: 14, color: Color(0xFF64748B)),
+                  ),
+                ),
+              // Suppression : réservée à l'administrateur
+              if (!widget.readOnly)
+                InkWell(
+                  onTap: () => _confirmerSuppression(seance, edtVM),
+                  child: const Padding(
+                    padding: EdgeInsets.only(left: 6),
+                    child: Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           Text(
@@ -551,6 +634,153 @@ class _EdtViewState extends State<EdtView> {
             overflow: TextOverflow.ellipsis,
           ),
         ],
+      ),
+    );
+  }
+
+  // ========== RÉPÉTITION CHAQUE SEMAINE ==========
+  String _dateTexte(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  /// Fin de répétition par défaut : fin de l'année scolaire (31 juillet).
+  DateTime _finParDefaut(CoursViewModel coursVM, DateTime debut) {
+    final anneeFin = coursVM.anneeScolaire?.endYear;
+    var fin = DateTime(anneeFin ?? debut.year + 1, 7, 31);
+    if (fin.isBefore(debut)) {
+      fin = DateTime(debut.year, debut.month, debut.day + 7 * 12);
+    }
+    return fin;
+  }
+
+  /// Nombre de séances créées : une par semaine, de [debut] à [fin] incluse.
+  int _nombreOccurrences(DateTime debut, DateTime fin) {
+    final jours = DateTime.utc(fin.year, fin.month, fin.day)
+        .difference(DateTime.utc(debut.year, debut.month, debut.day))
+        .inDays;
+    return jours < 0 ? 0 : jours ~/ 7 + 1;
+  }
+
+  Widget _buildRepetition(EdtViewModel edtVM, CoursViewModel coursVM) {
+    final debut = _getDateFromJour(edtVM.lundiSemaineSelectionnee, jourSelectionne);
+    final fin = repeterJusquAu ?? _finParDefaut(coursVM, debut);
+    final nb = _nombreOccurrences(debut, fin);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Checkbox(
+                value: repeterChaqueSemaine,
+                activeColor: const Color(0xFFEC4899),
+                onChanged: (valeur) => setState(() {
+                  repeterChaqueSemaine = valeur ?? false;
+                  if (!repeterChaqueSemaine) repeterJusquAu = null;
+                }),
+              ),
+              const Expanded(
+                child: Text(
+                  'Répéter chaque semaine (même jour, mêmes heures)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          if (repeterChaqueSemaine) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final choisie = await showDatePicker(
+                      context: context,
+                      initialDate: fin.isBefore(debut) ? debut : fin,
+                      firstDate: debut,
+                      lastDate: DateTime(debut.year + 2, 12, 31),
+                    );
+                    if (choisie != null) {
+                      setState(() => repeterJusquAu = choisie);
+                    }
+                  },
+                  icon: const Icon(Icons.event, size: 18),
+                  label: Text('Jusqu\'au ${_dateTexte(fin)}'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    nb > 80
+                        ? 'Maximum 80 séances : choisissez une date plus proche'
+                        : '$nb séance${nb > 1 ? 's' : ''} seront créées (une par semaine)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: nb > 80 ? Colors.red : const Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ========== SUPPRESSION D'UNE SÉANCE (admin) ==========
+  Future<void> _confirmerSuppression(dynamic seance, EdtViewModel edtVM) async {
+    final repetee = seance.estRepetee == true;
+
+    final choix = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer la séance ?'),
+        content: Text(
+          repetee
+              ? 'Cette séance fait partie d\'une répétition hebdomadaire. '
+                  'Que voulez-vous supprimer ?'
+              : '${seance.nomMatiere} — ${seance.dateFormatee} '
+                  '(${seance.heureDebut} - ${seance.heureFin})',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'une'),
+            child: Text(repetee ? 'Cette séance seulement' : 'Supprimer'),
+          ),
+          if (repetee)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'suivantes'),
+              child: const Text(
+                'Celle-ci et les suivantes',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (choix == null || !mounted) return;
+
+    await edtVM.supprimerSeance(
+      seance.idSeance as int,
+      etSuivantes: choix == 'suivantes',
+    );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(edtVM.error ?? 'Séance supprimée'),
+        backgroundColor: edtVM.error != null ? Colors.red : const Color(0xFF10B981),
+        duration: const Duration(seconds: 2),
       ),
     );
   }

@@ -13,7 +13,7 @@ class CoursBase(BaseModel):
     """Schéma de base pour le cours"""
     id_matiere: int = Field(..., description="ID de la matière")
     id_prof: int = Field(..., description="ID du professeur")
-    cumul: int | None = Field(None, ge=0, description="Cumul d'heures")
+    cumul: float | None = Field(None, ge=0, description="Cumul d'heures effectuées")
 
 
 class CoursCreate(CoursBase):
@@ -26,7 +26,7 @@ class CoursUpdate(BaseModel):
     statut: StatutCours | None = Field(None, description="Statut du cours")
     id_matiere: int | None = Field(None, description="ID de la matière")
     id_prof: int | None = Field(None, description="ID du professeur")
-    cumul: int | None = Field(None, ge=0, description="Cumul d'heures")
+    cumul: float | None = Field(None, ge=0, description="Cumul d'heures effectuées")
 
 
 class CoursResponse(CoursBase):

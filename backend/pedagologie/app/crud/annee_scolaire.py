@@ -1,6 +1,7 @@
 """
 Opérations CRUD pour l'année scolaire
 """
+from typing import Optional
 from sqlalchemy.orm import Session
 from app.models.annee_scolaire import AnneeScolaire
 from app.schemas.annee_scolaire import AnneeScolaireCreate, AnneeScolaireUpdate
@@ -21,8 +22,44 @@ def get_active_annee_scolaire(db: Session):
     return db.query(AnneeScolaire).filter(AnneeScolaire.is_active == True).first()
 
 
+def _desactiver_autres_annees(db: Session, id_a_garder: Optional[int] = None):
+    """Met is_active = False sur toutes les années sauf celle à garder"""
+    query = db.query(AnneeScolaire).filter(AnneeScolaire.is_active == True)
+    if id_a_garder is not None:
+        query = query.filter(AnneeScolaire.id_annee_scolaire != id_a_garder)
+    for autre in query.all():
+        autre.is_active = False
+
+
 def create_annee_scolaire(db: Session, annee: AnneeScolaireCreate):
-    """Crée une nouvelle année scolaire"""
+    """
+    Crée une nouvelle année scolaire.
+
+    - Si la même année (début/fin) existe déjà, on la réutilise au lieu de
+      créer un doublon.
+    - Une seule année peut être active : si la nouvelle est active, les
+      autres sont désactivées.
+    """
+    existante = (
+        db.query(AnneeScolaire)
+        .filter(
+            AnneeScolaire.start_year == annee.start_year,
+            AnneeScolaire.end_year == annee.end_year,
+        )
+        .first()
+    )
+
+    if existante:
+        if annee.is_active:
+            _desactiver_autres_annees(db, existante.id_annee_scolaire)
+            existante.is_active = True
+        db.commit()
+        db.refresh(existante)
+        return existante
+
+    if annee.is_active:
+        _desactiver_autres_annees(db)
+
     db_annee = AnneeScolaire(**annee.model_dump())
     db.add(db_annee)
     db.commit()

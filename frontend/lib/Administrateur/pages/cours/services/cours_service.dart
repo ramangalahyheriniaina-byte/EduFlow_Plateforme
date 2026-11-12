@@ -261,6 +261,37 @@ class CoursService {
     }
   }
 
+  /// Met à jour une matière existante (nom et/ou volume horaire).
+  Future<Matiere> updateMatiere(int id, {String? nomMatiere, int? heureTotale}) async {
+    try {
+      final data = <String, dynamic>{
+        if (nomMatiere != null) 'nom_matiere': nomMatiere,
+        if (heureTotale != null) 'heure_totale': heureTotale,
+      };
+      final response = await _api.put('/matieres/$id', data);
+      if (response is Map) {
+        final Map<String, dynamic> jsonMap = {};
+        response.forEach((key, value) {
+          jsonMap[key.toString()] = value;
+        });
+        return Matiere.fromJson(jsonMap);
+      }
+      throw Exception('Format inattendu après mise à jour matière');
+    } catch (e) {
+      print('Erreur updateMatiere: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> deleteMatiere(int id) async {
+    try {
+      await _api.delete('/matieres/$id');
+    } catch (e) {
+      print('Erreur deleteMatiere: $e');
+      rethrow;
+    }
+  }
+
   Future<List<Matiere>> getMatieresByClasse(int classeId) async {
     try {
       final response = await _api.get('/matieres/classe/$classeId');
@@ -336,8 +367,11 @@ class CoursService {
   Future<Prof> createProf(Prof prof) async {
     try {
       final data = {
-        'nom_prof': prof.nomProf,
-        'nb_abs': prof.nbAbs ?? 0,
+        'nom_prof': prof.nom,
+        'prenom_prof': prof.prenom,
+        'telephone': prof.telephone,
+        'email': prof.email,
+        'nb_abs': prof.nbAbs,
       };
       final response = await _api.post('/professeurs', data);
       if (response is Map<String, dynamic>) return Prof.fromJson(response);
@@ -367,8 +401,11 @@ class CoursService {
   Future<Prof> updateProf(int id, Prof prof) async {
     try {
       final data = {
-        'nom_prof': prof.nomProf,
-        'nb_abs': prof.nbAbs ?? 0,
+        'nom_prof': prof.nom,
+        'prenom_prof': prof.prenom,
+        'telephone': prof.telephone,
+        'email': prof.email,
+        'nb_abs': prof.nbAbs,
       };
       final response = await _api.put('/professeurs/$id', data);
       if (response is Map<String, dynamic>) return Prof.fromJson(response);

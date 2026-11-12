@@ -2,14 +2,16 @@ FROM node:18-alpine
 
 WORKDIR /app
 
-COPY backend/package*.json ./
+# Le backend Node (API d'authentification) se trouve dans backend/Login/
+COPY backend/Login/package*.json ./
 
-# les dependances
-RUN npm ci --only=production
+# Dépendances de production (package-lock.json présent -> installation reproductible)
+RUN npm ci --omit=dev
 
-COPY backend/ ./backend/
+# Code source (node_modules local exclu via .dockerignore)
+COPY backend/Login/ ./
 
-# Créer un utilisateur non-root pour la secu
+# Créer un utilisateur non-root pour la sécurité
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001 && \
     chown -R nodejs:nodejs /app
@@ -18,4 +20,4 @@ USER nodejs
 
 EXPOSE 3000
 
-CMD ["node", "/app/backend/src/app.js"]
+CMD ["node", "src/app.js"]

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-//import '../view_model/login_view_model.dart';
+
 import 'package:apk_web_eduflow/auth/view_model/login_view_model.dart';
 
 class LoginForm extends StatefulWidget {
@@ -11,21 +11,65 @@ class LoginForm extends StatefulWidget {
 }
 
 class _LoginFormState extends State<LoginForm> {
-  final usernameController = TextEditingController();
+  final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
-  //  CACHER LE MOT DE PASSE
+  static final RegExp _emailRegex =
+      RegExp(r'^[\w.+\-]+@[\w\-]+\.[\w.\-]+$');
+
   bool _obscurePassword = true;
 
   @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _seConnecter() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (!_emailRegex.hasMatch(email)) {
+      _afficherErreur('Veuillez saisir une adresse email valide');
+      return;
+    }
+
+    if (password.isEmpty) {
+      _afficherErreur('Veuillez saisir votre mot de passe');
+      return;
+    }
+
+    final vm = context.read<LoginViewModel>();
+    final ok = await vm.login(
+      email: email,
+      password: password,
+      context: context,
+    );
+
+    if (!mounted) return;
+
+    if (!ok) {
+      _afficherErreur(vm.errorMessage ?? 'Connexion impossible');
+    }
+  }
+
+  void _afficherErreur(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<LoginViewModel>().isLoading;
 
     return Column(
       children: [
         inputField(
-          icon: Icons.person,
-          hint: "Nom utilisateur",
-          controller: usernameController,
+          icon: Icons.email_outlined,
+          hint: "Email",
+          controller: emailController,
         ),
 
         const SizedBox(height: 15),
@@ -40,7 +84,6 @@ class _LoginFormState extends State<LoginForm> {
         const SizedBox(height: 20),
 
         SizedBox(
-          //240*42
           width: 280,
           height: 42,
           child: ElevatedButton(
@@ -51,46 +94,71 @@ class _LoginFormState extends State<LoginForm> {
                 borderRadius: BorderRadius.circular(6),
               ),
             ),
-            //Boutton se connecte deja backend
-            onPressed: () async {
-              final vm = context.read<LoginViewModel>();
-
-              await vm.login(
-                email: usernameController.text,   // ← ici le nom du paramètre
-                password: passwordController.text,
-                context: context,                 // ← indispensable pour Navigator
-              );
-
-              if (vm.loginResponse != null) {
-                print("TOKEN: ${vm.loginResponse!.token}");
-                print("ROLE: ${vm.loginResponse!.user.role}");
-              }
-
-              if (vm.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(vm.errorMessage!)),
-                );
-              }
-            },
-
-
-            child: const Text("SE CONNECTER"),
+            onPressed: isLoading ? null : _seConnecter,
+            child: isLoading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text("SE CONNECTER"),
           ),
         ),
 
         const SizedBox(height: 10),
 
         SizedBox(
-          width: 280, // MM largeur que le champ et bouton
+          width: 280,
           child: Align(
             alignment: Alignment.centerRight,
-            child: Text(
-              "Mot de passe oublié ?",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12,
+            child: TextButton(
+              onPressed: () => Navigator.pushNamed(context, '/forgot-password'),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 24),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                "Mot de passe oublié ?",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  decoration: TextDecoration.underline,
+                ),
               ),
             ),
+          ),
+        ),
+
+        const SizedBox(height: 6),
+
+        SizedBox(
+          width: 280,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                "Pas encore de compte ?",
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pushNamed(context, '/register'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 24),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  "Créer un compte",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -107,37 +175,28 @@ class _LoginFormState extends State<LoginForm> {
       width: 280,
       child: TextField(
         controller: controller,
-
-        // MOT DE PASSE AZO JERENA
+        keyboardType: isPassword ? TextInputType.text : TextInputType.emailAddress,
         obscureText: isPassword ? _obscurePassword : false,
-
-        // REBUILD REHEFA MISY SORATRA
-        onChanged: (_) {
-          setState(() {});
-        },
-
+        onChanged: (_) => setState(() {}),
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
           prefixIcon: Icon(icon, color: Colors.white),
-
-          // OEIL MIPOITRA REHEFA MISY TEXTE
           suffixIcon: isPassword && controller.text.isNotEmpty
               ? IconButton(
-            icon: Icon(
-              _obscurePassword
-                  ? Icons.visibility_off
-                  : Icons.visibility,
-              color: Colors.white54,
-              size: 19,
-            ),
-            onPressed: () {
-              setState(() {
-                _obscurePassword = !_obscurePassword;
-              });
-            },
-          )
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_off
+                        : Icons.visibility,
+                    color: Colors.white54,
+                    size: 19,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _obscurePassword = !_obscurePassword;
+                    });
+                  },
+                )
               : null,
-
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.white70),
           enabledBorder: OutlineInputBorder(

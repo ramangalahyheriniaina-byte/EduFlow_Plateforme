@@ -16,7 +16,11 @@ class Matiere(Base):
 
     # Relations
     classe = relationship("Classe", back_populates="matieres")
-    cours = relationship("Cours", back_populates="matiere")
+    # Supprimer une matière supprime ses cours (et donc leurs séances) :
+    # un cours sans matière n'a plus de sens.
+    cours = relationship(
+        "Cours", back_populates="matiere", cascade="all, delete-orphan"
+    )
 
     def __repr__(self):
         return f"<Matiere(id={self.id_matiere}, nom={self.nom_matiere}, heures={self.heure_totale})>"

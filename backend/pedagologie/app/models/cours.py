@@ -1,7 +1,7 @@
 """
 Modèle SQLAlchemy pour la table cours
 """
-from sqlalchemy import Column, Integer, String, ForeignKey, Enum
+from sqlalchemy import Column, Integer, Float, String, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 from app.database import Base
 import enum
@@ -21,12 +21,18 @@ class Cours(Base):
     statut = Column(Enum(StatutCours, name="statut_cours"), default=StatutCours.NON_COMMENCE)
     id_matiere = Column(Integer, ForeignKey("matiere.id_matiere"))
     id_prof = Column(Integer, ForeignKey("prof.id_prof"))
-    cumul = Column(Integer)
+    # Heures déjà effectuées (décimales : 1h30 = 1.5). Recalculé automatiquement
+    # à partir des séances terminées (voir app/crud/progression.py).
+    cumul = Column(Float, default=0)
 
     # Relations
     matiere = relationship("Matiere", back_populates="cours")
     prof = relationship("Prof", back_populates="cours")
-    seances = relationship("Seance", back_populates="cours")
+    # Supprimer un cours supprime ses séances (sinon elles restaient sans cours
+    # et faisaient planter la liste des séances : erreur 500)
+    seances = relationship(
+        "Seance", back_populates="cours", cascade="all, delete-orphan"
+    )
 
     def __repr__(self):
         return f"<Cours(id={self.id_cours}, statut={self.statut}, cumul={self.cumul})>"

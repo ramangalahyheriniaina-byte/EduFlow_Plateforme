@@ -1,5 +1,5 @@
-import 'package:apk_web_eduflow/Administrateur/pages/Cours/models/prof_model.dart';
-import 'package:apk_web_eduflow/Administrateur/pages/Cours/models/seance_model.dart';
+import 'package:apk_web_eduflow/Administrateur/pages/cours/models/prof_model.dart';
+import 'package:apk_web_eduflow/Administrateur/pages/cours/models/seance_model.dart';
 
 import '../../../core/status_enum.dart';
 import 'classe_model.dart';
@@ -10,7 +10,7 @@ class Cours {
   final StatutCours statut;
   final int idMatiere;
   final int idProf;
-  final int cumul;
+  final double cumul; // heures effectuées (décimales : 1h30 = 1.5)
 
   // Relations (chargées depuis le ViewModel)
   Matiere? matiere;
@@ -23,7 +23,7 @@ class Cours {
     this.statut = StatutCours.nonCommence,
     required this.idMatiere,
     required this.idProf,
-    this.cumul = 0,
+    this.cumul = 0.0,
     this.matiere,
     this.prof,
     this.classe,
@@ -63,7 +63,7 @@ class Cours {
       statut: StatutCours.fromString(json['statut'] ?? 'non_commence'),
       idMatiere: json['id_matiere'],
       idProf: json['id_prof'],
-      cumul: json['cumul'] ?? 0,
+      cumul: (json['cumul'] as num?)?.toDouble() ?? 0.0,
       matiere: parsedMatiere,
       prof: parsedProf,
       classe: parsedClasse,
@@ -94,7 +94,7 @@ class Cours {
     StatutCours? statut,
     int? idMatiere,
     int? idProf,
-    int? cumul,
+    double? cumul,
     Matiere? matiere,
     Prof? prof,
     Classe? classe,

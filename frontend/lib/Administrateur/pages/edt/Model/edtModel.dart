@@ -1,12 +1,13 @@
 // 📁 lib/pages/edt/Model/edtModel.dart
 
 import '../../../core/status_enum.dart';
-import '../../Cours/models/cours_model.dart';
+import '../../cours/models/cours_model.dart';
 
 /// Model EDT = Une séance d'un cours
 /// Correspond à la table "seance" en BDD
 class Edt {
   final int? idSeance;
+  final String? serieId; // commun aux séances d'une répétition hebdomadaire
   final int idCours;
   final DateTime dateSeance;
   final String heureDebut;
@@ -18,6 +19,7 @@ class Edt {
 
   Edt({
     this.idSeance,
+    this.serieId,
     required this.idCours,
     required this.dateSeance,
     required this.heureDebut,
@@ -78,6 +80,7 @@ class Edt {
     // Créer l'instance
     final edt = Edt(
       idSeance: json['id_seance'] as int?,
+      serieId: json['serie_id'] as String?,
       idCours: json['id_cours'] as int,
       dateSeance: DateTime.parse(json['date_seance'] as String),
       heureDebut: heureDebut,
@@ -102,6 +105,7 @@ class Edt {
   factory Edt.fromJsonWithCours(Map<String, dynamic> json, Cours? coursAssocie) {
     final edt = Edt(
       idSeance: json['id_seance'],
+      serieId: json['serie_id'],
       idCours: json['id_cours'],
       dateSeance: DateTime.parse(json['date_seance']),
       heureDebut: json['heure_debut'],
@@ -123,6 +127,9 @@ class Edt {
   String get dateFormatee {
     return '${dateSeance.day.toString().padLeft(2, '0')}/${dateSeance.month.toString().padLeft(2, '0')}/${dateSeance.year}';
   }
+
+  /// Cette séance fait partie d'une répétition hebdomadaire
+  bool get estRepetee => serieId != null && serieId!.isNotEmpty;
 
   /// 🆕 Vérifier si ce cours est aujourd'hui
   bool get estAujourdhui {
@@ -226,6 +233,7 @@ class Edt {
     Cours? cours,
   }) {
     return Edt(
+      serieId: serieId,
       idSeance: idSeance ?? this.idSeance,
       idCours: idCours ?? this.idCours,
       dateSeance: dateSeance ?? this.dateSeance,

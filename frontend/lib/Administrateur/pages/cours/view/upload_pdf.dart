@@ -59,14 +59,27 @@ class _UploadProgrammeViewState extends State<UploadProgrammeView> {
 
     try {
       final vm = context.read<CoursViewModel>();
-      await vm.genererDepuisPdf(_pdfBytes!);
+      final nombre = await vm.genererDepuisPdf(
+        _pdfBytes!,
+        classeSelectionnee: _classeSelectionnee,
+      );
 
       if (!mounted) return;
 
+      final niveau = vm.dernierNiveauDetecte;
+      var message = niveau == null
+          ? '$nombre matière(s) générée(s)'
+          : '$niveau : $nombre matière(s) générée(s)';
+
+      if (vm.dernierAvertissement != null) {
+        message = '$message\n${vm.dernierAvertissement}';
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Programme généré avec succès'),
-          backgroundColor: Color(0xFF4CAF50),
+        SnackBar(
+          content: Text(message),
+          backgroundColor: const Color(0xFF4CAF50),
+          duration: const Duration(seconds: 5),
         ),
       );
 
@@ -77,7 +90,12 @@ class _UploadProgrammeViewState extends State<UploadProgrammeView> {
               MaterialPageRoute(builder: (_) => const CoursListView()),
             );
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      if (mounted) {
+        setState(
+          () => _errorMessage =
+              e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
@@ -189,7 +207,7 @@ class _UploadProgrammeViewState extends State<UploadProgrammeView> {
                             ),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
-                                hint: const Text("Classe"),
+                                hint: const Text("Niveau (auto)"),
                                 value: _classeSelectionnee,
                                 items: classes
                                     .map((c) => DropdownMenuItem(
@@ -201,6 +219,14 @@ class _UploadProgrammeViewState extends State<UploadProgrammeView> {
                             ),
                           ),
                         ],
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      const Text(
+                        "L'IA détecte le niveau du PDF et rattache ses matières à la classe correspondante. "
+                        "La classe choisie ici sert uniquement si aucun niveau ne correspond.",
+                        style: TextStyle(color: Colors.black45, fontSize: 11),
                       ),
 
                       const SizedBox(height: 14),

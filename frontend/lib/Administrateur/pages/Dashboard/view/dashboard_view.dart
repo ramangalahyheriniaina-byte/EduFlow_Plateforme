@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:apk_web_eduflow/core/services/api_service.dart';
 import '../../edt/view_model/edt_view_model.dart';
-import '../../Cours/view_models/cours_view_model.dart';
+import '../../cours/view_models/cours_view_model.dart';
 import '../Model/dashboard_model.dart';
 import '../view_model/dashboard_view_model.dart';
 

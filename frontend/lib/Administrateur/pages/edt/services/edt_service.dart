@@ -1,10 +1,10 @@
 import 'package:apk_web_eduflow/core/services/api_service.dart';
 import '../Model/edtModel.dart';
-import '../../Cours/services/cours_service.dart';
-import '../../Cours/models/cours_model.dart';
-import '../../Cours/models/matiere_model.dart';
-import '../../Cours/models/prof_model.dart';
-import '../../Cours/models/classe_model.dart';
+import '../../cours/services/cours_service.dart';
+import '../../cours/models/cours_model.dart';
+import '../../cours/models/matiere_model.dart';
+import '../../cours/models/prof_model.dart';
+import '../../cours/models/classe_model.dart';
 import 'package:apk_web_eduflow/Administrateur/core/status_enum.dart';
 
 class EdtService {
@@ -25,15 +25,7 @@ class EdtService {
         for (var item in response) {
           try {
             if (item is Map<String, dynamic>) {
-              final edt = Edt.fromJson(item);
-              seances.add(edt);
-
-              // DEBUG
-              print('   Séance ${edt.idSeance}:');
-              print('   - Cours présent: ${edt.cours != null ? "OUI" : "NON"}');
-              print('   - Matière: ${edt.nomMatiere}');
-              print('   - Prof: ${edt.nomProf}');
-              print('   - Classe: ${edt.nomClasse}');
+              seances.add(Edt.fromJson(item));
             }
           } catch (e) {
             print('⚠️ Erreur parsing séance: $e');
@@ -340,6 +332,50 @@ class EdtService {
       return Edt.fromJson(seanceJson);
     } catch (e) {
       print('❌ Erreur createSeance: $e');
+      rethrow;
+    }
+  }
+
+  /// Crée une séance répétée CHAQUE SEMAINE (même jour, mêmes heures),
+  /// de la date de [seance] jusqu'à [jusquAu] incluse.
+  Future<List<Edt>> createSeanceSerie(Edt seance, DateTime jusquAu) async {
+    try {
+      final data = seance.toJson()
+        ..remove('id_seance')
+        ..remove('statut');
+      data['repeter_jusqu_au'] = jusquAu.toIso8601String().split('T')[0];
+
+      print('🔄 POST /seances/serie jusqu\'au ${data['repeter_jusqu_au']}');
+      final response = await _api.post('/seances/serie', data);
+
+      if (response is! List) {
+        throw Exception('Format de réponse invalide après création de la série');
+      }
+
+      final List<Edt> creees = [];
+      for (final item in response) {
+        if (item is Map) {
+          creees.add(Edt.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+
+      print('✅ ${creees.length} séances créées (répétition hebdomadaire)');
+      return creees;
+    } catch (e) {
+      print('❌ Erreur createSeanceSerie: $e');
+      rethrow;
+    }
+  }
+
+  /// Supprime cette séance ET les suivantes de la même répétition.
+  /// Retourne le nombre de séances supprimées.
+  Future<int> deleteSeanceEtSuivantes(int id) async {
+    try {
+      print('🔄 DELETE /seances/$id/serie');
+      final response = await _api.delete('/seances/$id/serie');
+      return (response['supprimees'] as num?)?.toInt() ?? 0;
+    } catch (e) {
+      print('❌ Erreur deleteSeanceEtSuivantes: $e');
       rethrow;
     }
   }

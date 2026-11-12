@@ -1,5 +1,7 @@
 // lib/Administrateur/pages/Cours/view/cours_list_view.dart
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,7 @@ import '../view_models/cours_view_model.dart';
 import '../models/classe_model.dart';
 import '../models/matiere_model.dart';
 import '../models/prof_model.dart';
+import '../services/compte_prof_service.dart';
 
 class CoursListView extends StatefulWidget {
   const CoursListView({Key? key}) : super(key: key);
@@ -433,7 +436,7 @@ class _CoursListViewState extends State<CoursListView> {
                     ),
                     child: Center(
                       child: Text(
-                        prof.nomProf.isNotEmpty ? prof.nomProf[0].toUpperCase() : '?',
+                        prof.initiales,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -444,14 +447,41 @@ class _CoursListViewState extends State<CoursListView> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      prof.nomProf,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF2D3748),
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          prof.nomProf,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFF2D3748),
+                            fontWeight: FontWeight.w500,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        prof.aUnEmail
+                            ? Text(
+                                [
+                                  prof.email!,
+                                  if ((prof.telephone ?? '').isNotEmpty)
+                                    prof.telephone!,
+                                ].join('  •  '),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF718096),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            : const Text(
+                                'Email manquant : à compléter pour lier le compte',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFFDD6B20),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                      ],
                     ),
                   ),
                 ],
@@ -488,9 +518,11 @@ class _CoursListViewState extends State<CoursListView> {
                           color: Color(0xFF718096),
                           size: 16,
                         ),
-                        onPressed: () {
-                          // À implémenter : modifier professeur
-                        },
+                        onPressed: () => _showProfDialog(
+                          context,
+                          viewModel,
+                          prof: prof,
+                        ),
                         padding: EdgeInsets.all(6),
                         constraints: const BoxConstraints(),
                       ),
@@ -776,71 +808,21 @@ class _CoursListViewState extends State<CoursListView> {
     );
   }
 
-  /// DIALOGUES (inchangés)
+  /// DIALOGUES
   void _showAjouterProfDialog(BuildContext context, CoursViewModel viewModel) {
-    final controller = TextEditingController();
-    bool isLoading = false;
+    _showProfDialog(context, viewModel);
+  }
 
+  /// Formulaire d'ajout (prof == null) ou de modification d'un professeur.
+  void _showProfDialog(
+    BuildContext context,
+    CoursViewModel viewModel, {
+    Prof? prof,
+  }) {
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: const [
-              Icon(Icons.person_add, color: Color(0xFF2D7A8F)),
-              SizedBox(width: 12),
-              Text('Ajouter un professeur'),
-            ],
-          ),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              labelText: 'Nom du professeur',
-              hintText: 'Ex: M. Dupont, Mme Martin...',
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.person),
-            ),
-            autofocus: true,
-            enabled: !isLoading,
-            onSubmitted: (_) async {
-              if (controller.text.trim().isNotEmpty && !isLoading) {
-                setDialogState(() => isLoading = true);
-                await viewModel.ajouterProf(controller.text.trim());
-                if (context.mounted) Navigator.pop(context);
-              }
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: isLoading ? null : () => Navigator.pop(context),
-              child: const Text('Annuler'),
-            ),
-            ElevatedButton(
-              onPressed: isLoading ? null : () async {
-                if (controller.text.trim().isNotEmpty) {
-                  setDialogState(() => isLoading = true);
-                  await viewModel.ajouterProf(controller.text.trim());
-                  if (context.mounted) Navigator.pop(context);
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2D7A8F),
-              ),
-              child: isLoading
-                  ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-                  : const Text('Ajouter'),
-            ),
-          ],
-        ),
-      ),
+      barrierDismissible: false,
+      builder: (_) => _ProfFormDialog(viewModel: viewModel, prof: prof),
     );
   }
 
@@ -1014,6 +996,426 @@ class _CoursListViewState extends State<CoursListView> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// Formulaire professeur : nom, prénom, téléphone, email.
+/// Une recherche permet de retrouver le compte déjà inscrit du professeur
+/// et de remplir automatiquement son nom et son email.
+class _ProfFormDialog extends StatefulWidget {
+  final CoursViewModel viewModel;
+  final Prof? prof;
+
+  const _ProfFormDialog({required this.viewModel, this.prof});
+
+  @override
+  State<_ProfFormDialog> createState() => _ProfFormDialogState();
+}
+
+class _ProfFormDialogState extends State<_ProfFormDialog> {
+  static const _couleur = Color(0xFF2D7A8F);
+
+  final _nomCtrl = TextEditingController();
+  final _prenomCtrl = TextEditingController();
+  final _telCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _rechercheCtrl = TextEditingController();
+
+  final CompteProfService _comptes = CompteProfService();
+
+  Timer? _debounce;
+  int _numeroRecherche = 0;
+  List<CompteUtilisateur> _resultats = [];
+  bool _rechercheEnCours = false;
+  String? _erreurRecherche;
+  bool _compteTrouve = false;
+
+  bool _enregistrement = false;
+  String? _erreur;
+
+  bool get _modification => widget.prof != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.prof;
+    if (p != null) {
+      _nomCtrl.text = p.nom;
+      _prenomCtrl.text = p.prenom ?? '';
+      _telCtrl.text = p.telephone ?? '';
+      _emailCtrl.text = p.email ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _nomCtrl.dispose();
+    _prenomCtrl.dispose();
+    _telCtrl.dispose();
+    _emailCtrl.dispose();
+    _rechercheCtrl.dispose();
+    super.dispose();
+  }
+
+  // ========== RECHERCHE DE COMPTE ==========
+  void _onRechercheChange(String texte) {
+    _debounce?.cancel();
+
+    if (texte.trim().length < 2) {
+      setState(() {
+        _resultats = [];
+        _erreurRecherche = null;
+        _rechercheEnCours = false;
+      });
+      return;
+    }
+
+    _debounce = Timer(const Duration(milliseconds: 350), () => _rechercher(texte));
+  }
+
+  Future<void> _rechercher(String texte) async {
+    final numero = ++_numeroRecherche;
+    setState(() {
+      _rechercheEnCours = true;
+      _erreurRecherche = null;
+    });
+
+    try {
+      final trouves = await _comptes.rechercherProfs(texte);
+      // On ignore une réponse arrivée après une recherche plus récente
+      if (!mounted || numero != _numeroRecherche) return;
+      setState(() {
+        _resultats = trouves;
+        _rechercheEnCours = false;
+      });
+    } catch (e) {
+      if (!mounted || numero != _numeroRecherche) return;
+      setState(() {
+        _resultats = [];
+        _rechercheEnCours = false;
+        _erreurRecherche = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  /// Remplit le formulaire avec le compte choisi.
+  /// Le nom complet du compte est séparé en nom / prénom (à vérifier par l'admin).
+  void _choisirCompte(CompteUtilisateur compte) {
+    final mots =
+        compte.nomComplet.trim().split(RegExp(r'\s+')).where((m) => m.isNotEmpty).toList();
+
+    String nom = compte.nomComplet.trim();
+    String prenom = '';
+
+    if (mots.length > 1) {
+      final premier = mots.first;
+      final premierEnMajuscules =
+          premier.length > 1 && premier == premier.toUpperCase();
+
+      if (premierEnMajuscules) {
+        // « RAKOTO Jean » : le nom est écrit en premier
+        nom = premier;
+        prenom = mots.sublist(1).join(' ');
+      } else {
+        // « Jean Rakoto » : le nom est le dernier mot
+        nom = mots.last;
+        prenom = mots.sublist(0, mots.length - 1).join(' ');
+      }
+    }
+
+    setState(() {
+      _nomCtrl.text = nom;
+      _prenomCtrl.text = prenom;
+      _emailCtrl.text = compte.email;
+      _compteTrouve = true;
+      _resultats = [];
+      _rechercheCtrl.clear();
+      _erreur = null;
+    });
+  }
+
+  // ========== ENREGISTREMENT ==========
+  String? _valider() {
+    final nom = _nomCtrl.text.trim();
+    final prenom = _prenomCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final tel = _telCtrl.text.trim();
+
+    if (nom.isEmpty) return 'Le nom est obligatoire';
+    if (prenom.isEmpty) return 'Le prénom est obligatoire';
+    if (email.isEmpty) {
+      return 'L\'email est obligatoire : il relie le professeur à son compte';
+    }
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      return 'Adresse email invalide';
+    }
+    if (tel.isNotEmpty && !RegExp(r'^[0-9+()\-.\s]{6,30}$').hasMatch(tel)) {
+      return 'Numéro de téléphone invalide';
+    }
+    return null;
+  }
+
+  Future<void> _enregistrer() async {
+    final probleme = _valider();
+    if (probleme != null) {
+      setState(() => _erreur = probleme);
+      return;
+    }
+
+    setState(() {
+      _enregistrement = true;
+      _erreur = null;
+    });
+
+    final nom = _nomCtrl.text.trim();
+    final prenom = _prenomCtrl.text.trim();
+    final tel = _telCtrl.text.trim();
+    final email = _emailCtrl.text.trim().toLowerCase();
+
+    final String? erreur;
+    if (_modification) {
+      erreur = await widget.viewModel.modifierProf(
+        Prof(
+          idProf: widget.prof!.idProf,
+          nom: nom,
+          prenom: prenom,
+          telephone: tel.isEmpty ? null : tel,
+          email: email,
+          nbAbs: widget.prof!.nbAbs,
+        ),
+      );
+    } else {
+      erreur = await widget.viewModel.ajouterProf(
+        nom: nom,
+        prenom: prenom,
+        telephone: tel.isEmpty ? null : tel,
+        email: email,
+      );
+    }
+
+    if (!mounted) return;
+
+    if (erreur != null) {
+      setState(() {
+        _enregistrement = false;
+        _erreur = erreur;
+      });
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          _modification
+              ? 'Professeur modifié : $prenom $nom'
+              : 'Professeur ajouté : $prenom $nom',
+        ),
+        backgroundColor: _couleur,
+      ),
+    );
+  }
+
+  // ========== UI ==========
+  InputDecoration _champ(String label, IconData icone, {String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      border: const OutlineInputBorder(),
+      prefixIcon: Icon(icone),
+      isDense: true,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(
+        children: [
+          const Icon(Icons.person_add, color: _couleur),
+          const SizedBox(width: 12),
+          Text(_modification ? 'Modifier le professeur' : 'Ajouter un professeur'),
+        ],
+      ),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ----- Recherche du compte -----
+              TextField(
+                controller: _rechercheCtrl,
+                enabled: !_enregistrement,
+                onChanged: _onRechercheChange,
+                decoration: _champ(
+                  'Rechercher un compte professeur',
+                  Icons.search,
+                  hint: 'Tapez un nom ou un email (2 lettres minimum)',
+                ).copyWith(
+                  suffixIcon: _rechercheEnCours
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+              if (_erreurRecherche != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    _erreurRecherche!,
+                    style: const TextStyle(color: Colors.red, fontSize: 12),
+                  ),
+                ),
+              if (_resultats.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    children: _resultats
+                        .map(
+                          (c) => ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.account_circle,
+                                color: _couleur),
+                            title: Text(c.nomComplet),
+                            subtitle: Text(c.email),
+                            onTap: () => _choisirCompte(c),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                )
+              else if (!_rechercheEnCours &&
+                  _rechercheCtrl.text.trim().length >= 2 &&
+                  _erreurRecherche == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Aucun compte professeur trouvé. Si le professeur ne s\'est '
+                    'pas encore inscrit, saisissez son email ci-dessous : le lien '
+                    'se fera automatiquement à son inscription.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF718096)),
+                  ),
+                ),
+              if (_compteTrouve)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: const [
+                      Icon(Icons.check_circle, color: Colors.green, size: 16),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Compte trouvé : vérifiez le nom et le prénom.',
+                          style: TextStyle(fontSize: 12, color: Colors.green),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 18),
+              const Divider(height: 1),
+              const SizedBox(height: 18),
+
+              // ----- Fiche professeur -----
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _nomCtrl,
+                      enabled: !_enregistrement,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: _champ('Nom *', Icons.person),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _prenomCtrl,
+                      enabled: !_enregistrement,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: _champ('Prénom *', Icons.person_outline),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _telCtrl,
+                enabled: !_enregistrement,
+                keyboardType: TextInputType.phone,
+                decoration: _champ(
+                  'Téléphone',
+                  Icons.phone,
+                  hint: 'Ex: 034 12 345 67',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _emailCtrl,
+                enabled: !_enregistrement,
+                keyboardType: TextInputType.emailAddress,
+                onChanged: (_) {
+                  if (_compteTrouve) setState(() => _compteTrouve = false);
+                },
+                decoration: _champ('Email *', Icons.email_outlined),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'L\'email relie cette fiche au compte du professeur : '
+                  'il retrouvera ainsi son planning et ses cours.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF718096)),
+                ),
+              ),
+              if (_erreur != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    _erreur!,
+                    style: const TextStyle(color: Colors.red, fontSize: 13),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _enregistrement ? null : () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        ElevatedButton(
+          onPressed: _enregistrement ? null : _enregistrer,
+          style: ElevatedButton.styleFrom(backgroundColor: _couleur),
+          child: _enregistrement
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(_modification ? 'Enregistrer' : 'Ajouter'),
+        ),
+      ],
     );
   }
 }

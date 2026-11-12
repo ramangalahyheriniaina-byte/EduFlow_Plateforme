@@ -4,25 +4,34 @@ import 'package:provider/provider.dart';
 import '../core/navigation_view_model.dart';
 import '../app/routes.dart';
 
-import '../pages/Cours/view/cours_init_view.dart';
-import '../pages/Cours/view/cours_list_view.dart';
-import '../pages/Cours/view/upload_pdf.dart';
+import '../pages/cours/view/cours_init_view.dart';
+import '../pages/cours/view/cours_list_view.dart';
+import '../pages/cours/view/upload_pdf.dart';
 import '../pages/edt/view/edt_view.dart';
 import '../pages/Dashboard/view/dashboard_view.dart';
+import '../pages/prof/view/prof_mes_cours_view.dart';
 
-import '../pages/Cours/view_models/cours_view_model.dart';
+import '../pages/cours/view_models/cours_view_model.dart';
 import '../pages/edt/view_model/edt_view_model.dart';
 import '../pages/Dashboard/view_model/dashboard_view_model.dart';
-import '../../../auth/view/login.dart';
+import '../../auth/view/login.dart';
+import '../../auth/view_model/login_view_model.dart';
 
 class MainLayout extends StatefulWidget {
   final String userId;
   final String userName;
+  final String? userRole;
+
+  /// Email du compte connecté : sert à relier un professeur à sa fiche
+  /// (planning et cours) dans la page « Mes cours ».
+  final String userEmail;
 
   const MainLayout({
     super.key,
     required this.userId,
     required this.userName,
+    this.userRole,
+    this.userEmail = '',
   });
 
   @override
@@ -35,6 +44,11 @@ class _MainLayoutState extends State<MainLayout> {
   bool _needsInitialization = false;
   bool _needsUpload = false;
   bool _isCheckingSetup = true;
+
+  /// Seul l'administrateur configure et modifie. Étudiants et professeurs
+  /// consultent uniquement.
+  bool get _isAdmin => widget.userRole == 'admin';
+  bool get _isProf => widget.userRole == 'prof';
 
   @override
   void initState() {
@@ -56,6 +70,28 @@ class _MainLayoutState extends State<MainLayout> {
   // Vérification intelligente du setup
   Future<void> _checkSetupStatus() async {
     final coursVM = context.read<CoursViewModel>();
+
+    // ÉTUDIANT / PROF : pas d'assistant de configuration. On charge les
+    // données et on ouvre directement l'emploi du temps (consultation).
+    if (!_isAdmin) {
+      final navVM = context.read<NavigationViewModel>();
+      try {
+        await coursVM.loadInitialData();
+      } catch (e) {
+        print('Erreur chargement données (consultation): $e');
+      }
+      if (!mounted) return;
+
+      navVM.setCurrentRoute(Routes.programme);
+      setState(() {
+        _anneeEnCours = coursVM.anneeScolaire?.displayName;
+        _needsInitialization = false;
+        _needsUpload = false;
+        _isLoading = false;
+        _isCheckingSetup = false;
+      });
+      return;
+    }
 
     try {
       coursVM.resetSetupCheck();
@@ -164,6 +200,7 @@ class _MainLayoutState extends State<MainLayout> {
     final coursVM = context.read<CoursViewModel>();
     coursVM.reset();
     coursVM.resetSetupCheck();
+    context.read<LoginViewModel>().logout();
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => const LoginScreen()),
@@ -229,9 +266,25 @@ class _MainLayoutState extends State<MainLayout> {
     } else {
       print(' Navigation normale - Route: ${navVM.currentRoute}');
 
-      switch (navVM.currentRoute) {
+      // Pages autorisées selon le rôle (l'admin a accès à tout).
+      String route = navVM.currentRoute;
+      if (!_isAdmin) {
+        final autorisees = _isProf
+            ? [Routes.programme, Routes.mesCours]
+            : [Routes.programme];
+        if (!autorisees.contains(route)) route = Routes.programme;
+      }
+
+      switch (route) {
         case Routes.programme:
-          content = EdtView();
+          // Admin : création/modification. Étudiant et prof : lecture seule.
+          content = EdtView(readOnly: !_isAdmin);
+          break;
+        case Routes.mesCours:
+          content = ProfMesCoursView(
+            userName: widget.userName,
+            userEmail: widget.userEmail,
+          );
           break;
         case Routes.dashboard:
           content = const DashboardView();
@@ -253,6 +306,7 @@ class _MainLayoutState extends State<MainLayout> {
             anneeEnCours: _anneeEnCours,
             userName: widget.userName,
             userId: widget.userId,
+            userRole: widget.userRole,
             onLogout: () => _showLogoutDialog(context),
             needsInitialization: _needsInitialization || _needsUpload,
           ),
@@ -267,6 +321,7 @@ class SidebarWithYear extends StatelessWidget {
   final String? anneeEnCours;
   final String userName;
   final String userId;
+  final String? userRole;
   final VoidCallback onLogout;
   final bool needsInitialization;
 
@@ -275,9 +330,23 @@ class SidebarWithYear extends StatelessWidget {
     this.anneeEnCours,
     required this.userName,
     required this.userId,
+    this.userRole,
     required this.onLogout,
     this.needsInitialization = false,
   });
+
+  String get _libelleRole {
+    switch (userRole) {
+      case 'admin':
+        return 'Administrateur';
+      case 'prof':
+        return 'Professeur';
+      case 'etudiant':
+        return 'Étudiant';
+      default:
+        return 'Utilisateur';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -330,7 +399,7 @@ class SidebarWithYear extends StatelessWidget {
                 const SizedBox(height: 6),
 
                 Text(
-                  "Admin: $userName",
+                  "$_libelleRole : $userName",
                   style: TextStyle(
                     fontSize: 13,
                     color: Colors.white.withOpacity(0.85),
@@ -410,39 +479,7 @@ class SidebarWithYear extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Column(
-                children: [
-
-                  _menuItem(
-                    context,
-                    "Cours",
-                    Icons.book_rounded,
-                    Routes.cours,
-                    navVM,
-                    !needsInitialization,
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  _menuItem(
-                    context,
-                    "Emploi du temps",
-                    Icons.calendar_month_rounded,
-                    Routes.programme,
-                    navVM,
-                    !needsInitialization && coursVM.cours.isNotEmpty,
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  _menuItem(
-                    context,
-                    "Dashboard",
-                    Icons.dashboard_rounded,
-                    Routes.dashboard,
-                    navVM,
-                    true,
-                  ),
-                ],
+                children: _menuItems(context, navVM, coursVM),
               ),
             ),
           ),
@@ -512,6 +549,53 @@ class SidebarWithYear extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Entrées du menu selon le rôle.
+  /// - admin    : Cours, Emploi du temps, Dashboard
+  /// - prof     : Emploi du temps, Mes cours
+  /// - étudiant : Emploi du temps
+  List<Widget> _menuItems(
+    BuildContext context,
+    NavigationViewModel navVM,
+    CoursViewModel coursVM,
+  ) {
+    const espace = SizedBox(height: 10);
+
+    if (userRole == 'etudiant') {
+      return [
+        _menuItem(context, "Emploi du temps", Icons.calendar_month_rounded,
+            Routes.programme, navVM, true),
+      ];
+    }
+
+    if (userRole == 'prof') {
+      return [
+        _menuItem(context, "Emploi du temps", Icons.calendar_month_rounded,
+            Routes.programme, navVM, true),
+        espace,
+        _menuItem(context, "Mes cours", Icons.menu_book_rounded,
+            Routes.mesCours, navVM, true),
+      ];
+    }
+
+    // Administrateur (comportement d'origine)
+    return [
+      _menuItem(context, "Cours", Icons.book_rounded, Routes.cours, navVM,
+          !needsInitialization),
+      espace,
+      _menuItem(
+        context,
+        "Emploi du temps",
+        Icons.calendar_month_rounded,
+        Routes.programme,
+        navVM,
+        !needsInitialization && coursVM.cours.isNotEmpty,
+      ),
+      espace,
+      _menuItem(context, "Dashboard", Icons.dashboard_rounded,
+          Routes.dashboard, navVM, true),
+    ];
   }
 
   Widget _menuItem(

@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:apk_web_eduflow/core/services/api_service.dart';
 import '../services/edt_service.dart';
 import '../../../core/status_enum.dart';
-import '../../Cours/services/cours_service.dart';
-import '../../Cours/models/cours_model.dart';
-import '../../Cours/models/classe_model.dart';
+import '../../cours/services/cours_service.dart';
+import '../../cours/models/cours_model.dart';
+import '../../cours/models/classe_model.dart';
 import '../Model/edtModel.dart';
 
 class EdtViewModel extends ChangeNotifier {
@@ -39,9 +39,12 @@ class EdtViewModel extends ChangeNotifier {
   }
 
   void _initDate() {
-    final now = DateTime.now();
-    _lundiSemaineSelectionnee = now.subtract(Duration(days: now.weekday - 1));
+    _lundiSemaineSelectionnee = _lundiDe(DateTime.now());
   }
+
+  /// Lundi (à minuit) de la semaine qui contient [date].
+  DateTime _lundiDe(DateTime date) =>
+      DateTime(date.year, date.month, date.day - (date.weekday - 1));
 
   // ========== CHARGEMENT DES DONNÉES ==========
   Future<void> loadInitialData() async {
@@ -84,23 +87,24 @@ class EdtViewModel extends ChangeNotifier {
 
   // ========== GESTION SEMAINE ==========
   void changerSemaine(DateTime lundi) {
-    _lundiSemaineSelectionnee = lundi;
+    _lundiSemaineSelectionnee = _lundiDe(lundi);
     notifyListeners();
   }
 
   void semaineProchaine() {
-    _lundiSemaineSelectionnee = _lundiSemaineSelectionnee.add(const Duration(days: 7));
+    final l = _lundiSemaineSelectionnee;
+    _lundiSemaineSelectionnee = DateTime(l.year, l.month, l.day + 7);
     notifyListeners();
   }
 
   void semainePrecedente() {
-    _lundiSemaineSelectionnee = _lundiSemaineSelectionnee.subtract(const Duration(days: 7));
+    final l = _lundiSemaineSelectionnee;
+    _lundiSemaineSelectionnee = DateTime(l.year, l.month, l.day - 7);
     notifyListeners();
   }
 
   void retourSemaineActuelle() {
-    final now = DateTime.now();
-    _lundiSemaineSelectionnee = now.subtract(Duration(days: now.weekday - 1));
+    _lundiSemaineSelectionnee = _lundiDe(DateTime.now());
     notifyListeners();
   }
 
@@ -116,6 +120,7 @@ class EdtViewModel extends ChangeNotifier {
     required DateTime dateSeance,
     required String heureDebut,
     required String heureFin,
+    DateTime? repeterJusquAu, // si renseigné : répétée chaque semaine jusqu'à cette date
   }) async {
     _isLoading = true;
     _error = null;
@@ -128,10 +133,6 @@ class EdtViewModel extends ChangeNotifier {
         throw Exception('Le cours doit avoir un ID');
       }
 
-      if (verifierConflit(dateSeance: dateSeance, heureDebut: heureDebut, heureFin: heureFin)) {
-        throw Exception('Conflit d\'horaire détecté');
-      }
-
       final nouvelleSeance = Edt(
         idCours: cours.idCours!,
         dateSeance: dateSeance,
@@ -141,13 +142,39 @@ class EdtViewModel extends ChangeNotifier {
         cours: cours,
       );
 
-      final seanceCree = await _edtService.createSeance(nouvelleSeance);
+      if (repeterJusquAu == null) {
+        // ----- Séance unique -----
+        if (verifierConflit(dateSeance: dateSeance, heureDebut: heureDebut, heureFin: heureFin)) {
+          throw Exception('Conflit d\'horaire détecté');
+        }
 
-      _seances.add(seanceCree);
+        final seanceCree = await _edtService.createSeance(nouvelleSeance);
+        _seances.add(seanceCree);
+        print('✅ Séance ajoutée: ${seanceCree.idSeance}');
+      } else {
+        // ----- Répétition chaque semaine : on vérifie CHAQUE semaine -----
+        var jour = DateTime(dateSeance.year, dateSeance.month, dateSeance.day);
+        final fin = DateTime(repeterJusquAu.year, repeterJusquAu.month, repeterJusquAu.day);
+
+        while (!jour.isAfter(fin)) {
+          if (verifierConflit(dateSeance: jour, heureDebut: heureDebut, heureFin: heureFin)) {
+            final jj = jour.day.toString().padLeft(2, '0');
+            final mm = jour.month.toString().padLeft(2, '0');
+            throw Exception('Conflit d\'horaire le $jj/$mm/${jour.year} : aucune séance créée');
+          }
+          jour = DateTime(jour.year, jour.month, jour.day + 7);
+        }
+
+        final creees = await _edtService.createSeanceSerie(nouvelleSeance, fin);
+        for (final s in creees) {
+          s.cours ??= cours;
+        }
+        _seances.addAll(creees);
+        print('✅ ${creees.length} séances ajoutées (chaque semaine)');
+      }
+
       _coursSelectionne = null;
       _isLoading = false;
-
-      print('✅ Séance ajoutée: ${seanceCree.idSeance}');
       notifyListeners();
     } catch (e) {
       _error = 'Erreur lors de l\'ajout de la séance: $e';
@@ -157,14 +184,24 @@ class EdtViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> supprimerSeance(int idSeance) async {
+  /// Supprime une séance. Avec [etSuivantes] = true, supprime aussi toutes les
+  /// séances suivantes de la même répétition hebdomadaire.
+  Future<void> supprimerSeance(int idSeance, {bool etSuivantes = false}) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
 
     try {
-      await _edtService.deleteSeance(idSeance);
-      _seances.removeWhere((s) => s.idSeance == idSeance);
+      if (etSuivantes) {
+        await _edtService.deleteSeanceEtSuivantes(idSeance);
+        // On recharge : plusieurs séances (et la progression des cours) ont changé
+        _seances = await _edtService.getAllSeances();
+        final coursResponse = await _coursService.getAllCours();
+        _cours = coursResponse is List ? coursResponse : _cours;
+      } else {
+        await _edtService.deleteSeance(idSeance);
+        _seances.removeWhere((s) => s.idSeance == idSeance);
+      }
 
       print('✅ Séance supprimée: $idSeance');
       _isLoading = false;
@@ -215,12 +252,18 @@ class EdtViewModel extends ChangeNotifier {
 
   // ========== RÉCUPÉRATION SÉANCES ==========
   List<Edt> seancesDeLaSemaine() {
-    final lundi = _lundiSemaineSelectionnee;
-    final dimanche = lundi.add(const Duration(days: 6));
+    // Comparaison par JOUR (sans l'heure) : une séance du lundi suivant
+    // n'est plus comptée dans la semaine précédente.
+    final lundi = _lundiDe(_lundiSemaineSelectionnee);
+    final dimanche = DateTime(lundi.year, lundi.month, lundi.day + 6);
 
     final seancesSemaine = _seances.where((seance) {
-      return seance.dateSeance.isAfter(lundi.subtract(const Duration(days: 1))) &&
-          seance.dateSeance.isBefore(dimanche.add(const Duration(days: 1)));
+      final jour = DateTime(
+        seance.dateSeance.year,
+        seance.dateSeance.month,
+        seance.dateSeance.day,
+      );
+      return !jour.isBefore(lundi) && !jour.isAfter(dimanche);
     }).toList();
 
     if (_selectedClasse != null) {
@@ -291,6 +334,9 @@ class EdtViewModel extends ChangeNotifier {
     final seancesJour = seancesDuJour(dateSeance);
 
     for (var seance in seancesJour) {
+      // Une séance annulée libère son créneau
+      if (seance.statut == StatutSeance.annule) continue;
+
       final debut1 = _parseHeureToDateTime(heureDebut, dateSeance);
       final fin1 = _parseHeureToDateTime(heureFin, dateSeance);
       final debut2 = _parseHeureToDateTime(seance.heureDebut, dateSeance);
@@ -342,10 +388,14 @@ class EdtViewModel extends ChangeNotifier {
 
       final seancesSemaine = await _edtService.getSeancesByDateRange(lundi, dimanche);
 
-      _seances = seancesSemaine.where((seance) {
-        return seance.dateSeance.isAfter(lundi.subtract(const Duration(days: 1))) &&
-            seance.dateSeance.isBefore(dimanche.add(const Duration(days: 1)));
-      }).toList();
+      // On REMPLACE seulement les séances de cette semaine : les autres
+      // semaines restent en mémoire (elles ne doivent jamais disparaître).
+      bool dansLaSemaine(Edt seance) =>
+          seance.dateSeance.isAfter(lundi.subtract(const Duration(days: 1))) &&
+          seance.dateSeance.isBefore(dimanche.add(const Duration(days: 1)));
+
+      _seances.removeWhere(dansLaSemaine);
+      _seances.addAll(seancesSemaine.where(dansLaSemaine));
 
       _isLoading = false;
       notifyListeners();

@@ -1,10 +1,16 @@
 """
 Opérations CRUD pour la séance
 """
+import uuid
+from datetime import date, timedelta
+
 from sqlalchemy.orm import Session
-from datetime import date
+
 from app.models.seance import Seance, StatutSeance
-from app.schemas.seance import SeanceCreate, SeanceUpdate
+from app.schemas.seance import SeanceCreate, SeanceSerieCreate, SeanceUpdate
+
+# Garde-fou : nombre maximum de séances créées d'un coup (≈ 1 an et demi)
+MAX_OCCURRENCES = 80
 
 
 def get_seance(db: Session, seance_id: int):
@@ -71,3 +77,72 @@ def cancel_seance(db: Session, seance_id: int):
         db.commit()
         db.refresh(db_seance)
     return db_seance
+
+
+def create_serie(db: Session, data: SeanceSerieCreate):
+    """
+    Crée une séance répétée chaque semaine, de data.date_seance jusqu'à
+    data.repeter_jusqu_au (incluse). Toutes les séances partagent un serie_id.
+    Lève ValueError si les paramètres sont invalides.
+    """
+    if data.heure_fin <= data.heure_debut:
+        raise ValueError("L'heure de fin doit être après l'heure de début")
+    if data.repeter_jusqu_au < data.date_seance:
+        raise ValueError("La date de fin de répétition précède la première séance")
+
+    dates = []
+    jour = data.date_seance
+    while jour <= data.repeter_jusqu_au:
+        dates.append(jour)
+        jour += timedelta(days=7)
+
+    if len(dates) > MAX_OCCURRENCES:
+        raise ValueError(
+            f"Trop de séances ({len(dates)}) : maximum {MAX_OCCURRENCES}. "
+            "Choisissez une date de fin plus proche."
+        )
+
+    serie_id = str(uuid.uuid4())
+    seances = [
+        Seance(
+            id_cours=data.id_cours,
+            date_seance=jour,
+            heure_debut=data.heure_debut,
+            heure_fin=data.heure_fin,
+            statut=StatutSeance.PREVU,
+            serie_id=serie_id,
+        )
+        for jour in dates
+    ]
+    db.add_all(seances)
+    db.commit()
+    return seances
+
+
+def delete_serie_a_partir_de(db: Session, seance_id: int):
+    """
+    Supprime cette séance ET les suivantes de la même répétition.
+    Pour une séance isolée, supprime seulement cette séance.
+    Retourne (nombre de séances supprimées, id du cours) ou None si introuvable.
+    """
+    seance = get_seance(db, seance_id)
+    if not seance:
+        return None
+
+    id_cours = seance.id_cours
+    if seance.serie_id:
+        a_supprimer = (
+            db.query(Seance)
+            .filter(
+                Seance.serie_id == seance.serie_id,
+                Seance.date_seance >= seance.date_seance,
+            )
+            .all()
+        )
+    else:
+        a_supprimer = [seance]
+
+    for s in a_supprimer:
+        db.delete(s)
+    db.commit()
+    return len(a_supprimer), id_cours

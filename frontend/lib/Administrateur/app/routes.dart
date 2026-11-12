@@ -47,6 +47,7 @@ class AppRouter {
           builder: (_) => MainLayout(
             userId: args?['userId'] ?? '',
             userName: args?['userName'] ?? '',
+            userRole: args?['role'],
           ),
         );
 
@@ -58,6 +59,7 @@ class AppRouter {
           builder: (_) => MainLayout(
             userId: args?['userId'] ?? '',
             userName: args?['userName'] ?? '',
+            userRole: args?['role'],
           ),
         );
 
@@ -69,6 +71,7 @@ class AppRouter {
           builder: (_) => MainLayout(
             userId: args?['userId'] ?? '',
             userName: args?['userName'] ?? '',
+            userRole: args?['role'],
           ),
         );
 
@@ -90,5 +93,6 @@ class Routes {
   static const String cours = 'cours';
   static const String programme = 'edt';
   static const String dashboard = 'dashboard';
+  static const String mesCours = 'mes_cours'; // page « Mes cours » (professeur)
   static const String logout = '/logout';
 }

@@ -10,7 +10,14 @@ RUN flutter config --enable-web \
 # Build web en mode release.
 # --no-web-resources-cdn : embarque CanvasKit dans l'image pour que
 # l'application fonctionne même sans accès Internet (PC hors ligne / réseau local).
-RUN flutter build web --release --no-web-resources-cdn
+#
+# URLs RELATIVES : le navigateur appelle le même domaine que la page
+# (http://localhost:8081) et Nginx redirige vers les bons services
+# (voir deployment/nginx.conf). API_BASE_URL est vide : les appels deviennent /api/v1/...
+RUN flutter build web --release --no-web-resources-cdn \
+    --dart-define=API_BASE_URL= \
+    --dart-define=AUTH_BASE_URL=/api/auth \
+    --dart-define=IA_BASE_URL=/ai
 
 # ---------------------------------------------------------------------------
 # Serveur de production : Nginx (frontend + reverse proxy vers les API)
