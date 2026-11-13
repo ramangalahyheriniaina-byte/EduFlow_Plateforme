@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/status_enum.dart';
+import '../../../../core/widgets/avatar_utilisateur.dart';
 import '../../cours/models/cours_model.dart';
 import '../../cours/models/prof_model.dart';
 import '../../edt/Model/edtModel.dart';
@@ -21,11 +22,13 @@ import '../../edt/view_model/edt_view_model.dart';
 class ProfMesCoursView extends StatefulWidget {
   final String userName;
   final String userEmail;
+  final String? userPhoto; // photo de profil du professeur (data URL)
 
   const ProfMesCoursView({
     super.key,
     required this.userName,
     this.userEmail = '',
+    this.userPhoto,
   });
 
   @override
@@ -227,21 +230,34 @@ class _ProfMesCoursViewState extends State<ProfMesCoursView> {
 
   // ========== EN-TÊTE ==========
   Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        const Text(
-          'Mes cours',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.bold,
-            color: _texte,
-          ),
+        AvatarUtilisateur(
+          photo: widget.userPhoto,
+          nom: widget.userName,
+          rayon: 30,
+          fond: _bleu,
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Bonjour ${widget.userName} — voici vos cours et votre planning',
-          style: const TextStyle(fontSize: 14, color: _gris),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Mes cours',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: _texte,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Bonjour ${widget.userName} — voici vos cours et votre planning',
+                style: const TextStyle(fontSize: 14, color: _gris),
+              ),
+            ],
+          ),
         ),
       ],
     );

@@ -136,6 +136,7 @@ class LoginViewModel extends ChangeNotifier {
           userName: userName,
           userRole: role,
           userEmail: user.email,
+          userPhoto: user.photo,
         ),
       ),
     );

@@ -19,4 +19,17 @@ router.get(
   authController.searchUsers
 );
 
+// Profil du compte connecté (tous les rôles) : lecture et photo de profil
+router.get('/me', authenticateToken, authController.getMe);
+router.put('/me/photo', authenticateToken, authController.updatePhoto);
+router.delete('/me/photo', authenticateToken, authController.deletePhoto);
+
+// Photos des professeurs (affichage dans la liste de l'admin)
+router.get(
+  '/users/photos',
+  authenticateToken,
+  authorizeRole('admin'),
+  authController.getPhotosProfs
+);
+
 module.exports = router;

@@ -10,6 +10,8 @@ import '../models/classe_model.dart';
 import '../models/matiere_model.dart';
 import '../models/prof_model.dart';
 import '../services/compte_prof_service.dart';
+import '../../../../auth/services/profil_service.dart';
+import '../../../../core/widgets/avatar_utilisateur.dart';
 
 class CoursListView extends StatefulWidget {
   const CoursListView({Key? key}) : super(key: key);
@@ -20,6 +22,33 @@ class CoursListView extends StatefulWidget {
 
 class _CoursListViewState extends State<CoursListView> {
   final Map<int, bool> _expandedClasses = {};
+
+  // Photos de profil des professeurs (clé : email), chargées une fois
+  Map<String, String> _photosProfs = {};
+  String _signaturePhotos = '';
+
+  /// Charge les photos des comptes professeur correspondant aux emails des
+  /// fiches (relancé seulement quand la liste des emails change).
+  void _chargerPhotosProfs(CoursViewModel viewModel) {
+    final emails = viewModel.profs
+        .map((p) => (p.email ?? '').trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList()
+      ..sort();
+    final signature = emails.join(',');
+    if (signature == _signaturePhotos) return;
+    _signaturePhotos = signature;
+    if (emails.isEmpty) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final photos = await ProfilService().photosParEmail(emails);
+        if (mounted) setState(() => _photosProfs = photos);
+      } catch (e) {
+        print('Photos des professeurs non chargées: $e');
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -39,6 +68,8 @@ class _CoursListViewState extends State<CoursListView> {
             body: Center(child: CircularProgressIndicator()),
           );
         }
+
+        _chargerPhotosProfs(viewModel);
 
         return Scaffold(
           backgroundColor: const Color(0xFFF5F7FA),
@@ -408,6 +439,14 @@ class _CoursListViewState extends State<CoursListView> {
     );
   }
 
+  /// Photo du professeur (compte lié par l'email), ou null s'il n'en a pas.
+  Widget? _photoProf(Prof prof) {
+    final email = (prof.email ?? '').trim().toLowerCase();
+    final octets = AvatarUtilisateur.decoderPhoto(_photosProfs[email]);
+    if (octets == null) return null;
+    return Image.memory(octets, fit: BoxFit.cover, width: 36, height: 36);
+  }
+
   Widget _buildProfessorRow(Prof prof, CoursViewModel viewModel, BuildContext context) {
     final nbCours = viewModel.cours
         .where((c) => c.idProf == prof.idProf)
@@ -430,11 +469,12 @@ class _CoursListViewState extends State<CoursListView> {
                   Container(
                     width: 36,
                     height: 36,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: Color(0xFFEDF2F7),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Center(
+                    child: _photoProf(prof) ?? Center(
                       child: Text(
                         prof.initiales,
                         style: TextStyle(
@@ -1291,8 +1331,12 @@ class _ProfFormDialogState extends State<_ProfFormDialog> {
                         .map(
                           (c) => ListTile(
                             dense: true,
-                            leading: const Icon(Icons.account_circle,
-                                color: _couleur),
+                            leading: AvatarUtilisateur(
+                              photo: c.photo,
+                              nom: c.nomComplet,
+                              rayon: 18,
+                              fond: _couleur,
+                            ),
                             title: Text(c.nomComplet),
                             subtitle: Text(c.email),
                             onTap: () => _choisirCompte(c),

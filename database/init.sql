@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_active BOOLEAN DEFAULT TRUE,
-    last_login TIMESTAMP
+    last_login TIMESTAMP,
+    photo TEXT  -- photo de profil (data URL base64, 256x256)
 );
 
 -- Table des sessions

@@ -40,6 +40,9 @@ dependencies:
   http: ^1.2.0
   shared_preferences: ^2.2.2
   file_picker: ^6.1.1
+  # Photo de profil : prise de photo (caméra) et recadrage/compression
+  camera: ^0.11.0+2
+  image: ^4.2.0
 
 dev_dependencies:
   flutter_test:

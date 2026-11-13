@@ -37,7 +37,8 @@ app.use(cors(corsOptions));
 // Gérer les requêtes OPTIONS (préflight CORS)
 app.options('*', cors(corsOptions));
 
-app.use(express.json());
+// 1 Mo : la photo de profil (256 x 256, ~30 Ko) est envoyée en base64
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Logging des requêtes
@@ -71,8 +72,21 @@ app.use('*', (req, res) => {
   });
 });
 
-// Démarrer le serveur
-app.listen(PORT, () => {
+// Migration légère de la base : colonne « photo » de la table users
+// (les bases déjà créées n'ont pas cette colonne).
+const db = require('./config/database');
+
+const migrerBase = async () => {
+  try {
+    await db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS photo TEXT');
+    console.log('✅ Base prête (colonne photo de profil)');
+  } catch (error) {
+    console.error('❌ Migration de la base échouée:', error.message);
+  }
+};
+
+// Démarrer le serveur (après la migration)
+const demarrerServeur = () => app.listen(PORT, () => {
   console.log('='.repeat(50));
   console.log('🚀 SERVEUR EDUFLOWS BACKEND');
   console.log('='.repeat(50));
@@ -83,3 +97,5 @@ app.listen(PORT, () => {
   console.log(`🌐 CORS autorisé pour: ${allowedOrigins.join(', ')}`);
   console.log('='.repeat(50));
 });
+
+migrerBase().then(demarrerServeur);

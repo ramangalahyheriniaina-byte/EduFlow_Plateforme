@@ -15,11 +15,13 @@ class CompteUtilisateur {
   final int id;
   final String nomComplet;
   final String email;
+  final String? photo; // photo de profil du compte (data URL) ou null
 
   CompteUtilisateur({
     required this.id,
     required this.nomComplet,
     required this.email,
+    this.photo,
   });
 
   factory CompteUtilisateur.fromJson(Map<String, dynamic> json) {
@@ -28,6 +30,9 @@ class CompteUtilisateur {
       id: idValue is int ? idValue : int.tryParse('$idValue') ?? 0,
       nomComplet: (json['name'] ?? json['full_name'] ?? '').toString(),
       email: (json['email'] ?? '').toString().toLowerCase(),
+      photo: (json['photo'] == null || json['photo'].toString().isEmpty)
+          ? null
+          : json['photo'].toString(),
     );
   }
 }

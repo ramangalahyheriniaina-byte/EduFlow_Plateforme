@@ -16,6 +16,8 @@ import '../pages/edt/view_model/edt_view_model.dart';
 import '../pages/Dashboard/view_model/dashboard_view_model.dart';
 import '../../auth/view/login.dart';
 import '../../auth/view_model/login_view_model.dart';
+import '../../auth/view/photo_profil_dialog.dart';
+import '../../core/widgets/avatar_utilisateur.dart';
 
 class MainLayout extends StatefulWidget {
   final String userId;
@@ -26,12 +28,16 @@ class MainLayout extends StatefulWidget {
   /// (planning et cours) dans la page « Mes cours ».
   final String userEmail;
 
+  /// Photo de profil du compte (data URL) ou null.
+  final String? userPhoto;
+
   const MainLayout({
     super.key,
     required this.userId,
     required this.userName,
     this.userRole,
     this.userEmail = '',
+    this.userPhoto,
   });
 
   @override
@@ -45,6 +51,9 @@ class _MainLayoutState extends State<MainLayout> {
   bool _needsUpload = false;
   bool _isCheckingSetup = true;
 
+  /// Photo de profil affichée (mise à jour quand l'utilisateur la change)
+  String? _photo;
+
   /// Seul l'administrateur configure et modifie. Étudiants et professeurs
   /// consultent uniquement.
   bool get _isAdmin => widget.userRole == 'admin';
@@ -53,9 +62,25 @@ class _MainLayoutState extends State<MainLayout> {
   @override
   void initState() {
     super.initState();
+    _photo = widget.userPhoto;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkSetupStatus();
     });
+  }
+
+  /// Ouvre la fenêtre « Ma photo de profil » (importer / caméra / supprimer).
+  Future<void> _modifierPhoto() async {
+    final resultat = await showDialog<ResultatPhoto>(
+      context: context,
+      builder: (_) => PhotoProfilDialog(
+        nom: widget.userName,
+        photoActuelle: _photo,
+      ),
+    );
+
+    if (resultat != null && mounted) {
+      setState(() => _photo = resultat.photo);
+    }
   }
 
   // Force la mise à jour de la navigation
@@ -284,6 +309,7 @@ class _MainLayoutState extends State<MainLayout> {
           content = ProfMesCoursView(
             userName: widget.userName,
             userEmail: widget.userEmail,
+            userPhoto: _photo,
           );
           break;
         case Routes.dashboard:
@@ -307,6 +333,8 @@ class _MainLayoutState extends State<MainLayout> {
             userName: widget.userName,
             userId: widget.userId,
             userRole: widget.userRole,
+            userPhoto: _photo,
+            onEditPhoto: _modifierPhoto,
             onLogout: () => _showLogoutDialog(context),
             needsInitialization: _needsInitialization || _needsUpload,
           ),
@@ -322,6 +350,8 @@ class SidebarWithYear extends StatelessWidget {
   final String userName;
   final String userId;
   final String? userRole;
+  final String? userPhoto;
+  final VoidCallback onEditPhoto;
   final VoidCallback onLogout;
   final bool needsInitialization;
 
@@ -331,6 +361,8 @@ class SidebarWithYear extends StatelessWidget {
     required this.userName,
     required this.userId,
     this.userRole,
+    this.userPhoto,
+    required this.onEditPhoto,
     required this.onLogout,
     this.needsInitialization = false,
   });
@@ -396,7 +428,44 @@ class SidebarWithYear extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(height: 6),
+                const SizedBox(height: 16),
+
+                /// PHOTO DE PROFIL (cliquer pour la modifier)
+                Tooltip(
+                  message: 'Modifier ma photo',
+                  child: InkWell(
+                    onTap: onEditPhoto,
+                    customBorder: const CircleBorder(),
+                    child: Stack(
+                      children: [
+                        AvatarUtilisateur(
+                          photo: userPhoto,
+                          nom: userName,
+                          rayon: 38,
+                          fond: Colors.white.withOpacity(0.25),
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.photo_camera,
+                              size: 14,
+                              color: Color(0xFF4F8CA8),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
 
                 Text(
                   "$_libelleRole : $userName",

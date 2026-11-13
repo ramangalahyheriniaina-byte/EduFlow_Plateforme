@@ -56,6 +56,8 @@ const formaterUtilisateur = (user) => ({
   email: user.email,
   name: user.full_name,
   role: normaliserRole(user.role),
+  // Photo de profil : « data URL » (data:image/jpeg;base64,...) ou null
+  photo: user.photo || null,
 });
 
 const repondreErreur = (res, statusCode, message) =>
@@ -79,7 +81,7 @@ const login = async (req, res) => {
     }
 
     const result = await db.query(
-      `SELECT id, email, full_name, role, password_hash
+      `SELECT id, email, full_name, role, password_hash, photo
          FROM users
         WHERE LOWER(email) = $1 AND is_active = true`,
       [email]
@@ -399,7 +401,7 @@ const verifyToken = async (req, res) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     const userResult = await db.query(
-      'SELECT id, email, full_name, role FROM users WHERE id = $1 AND is_active = true',
+      'SELECT id, email, full_name, role, photo FROM users WHERE id = $1 AND is_active = true',
       [decoded.id]
     );
 
@@ -435,7 +437,7 @@ const searchUsers = async (req, res) => {
     const motif = `%${q.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
     const result = await db.query(
-      `SELECT id, email, full_name, role
+      `SELECT id, email, full_name, role, photo
          FROM users
         WHERE is_active = true
           AND role = $1
@@ -455,6 +457,133 @@ const searchUsers = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------- Photo de profil
+// La photo est redimensionnée (256 x 256) par l'application avant l'envoi :
+// elle pèse quelques dizaines de Ko et est stockée directement en base.
+const FORMAT_PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+const TAILLE_MAX_PHOTO = 400000; // caractères (~300 Ko)
+
+/**
+ * GET /api/auth/me — le compte connecté (avec sa photo)
+ */
+const getMe = async (req, res) => {
+  try {
+    const result = await db.query(
+      'SELECT id, email, full_name, role, photo FROM users WHERE id = $1 AND is_active = true',
+      [req.user.id]
+    );
+
+    if (result.rows.length === 0) {
+      return repondreErreur(res, 404, 'Utilisateur non trouvé');
+    }
+
+    return res.json({ success: true, user: formaterUtilisateur(result.rows[0]) });
+  } catch (error) {
+    console.error('Erreur getMe:', error);
+    return repondreErreur(res, 500, 'Erreur lors de la lecture du profil');
+  }
+};
+
+/**
+ * PUT /api/auth/me/photo — enregistre la photo du compte connecté
+ * Corps : { "photo": "data:image/jpeg;base64,..." }
+ */
+const updatePhoto = async (req, res) => {
+  try {
+    const photo = req.body && req.body.photo;
+
+    if (typeof photo !== 'string' || photo.length === 0) {
+      return repondreErreur(res, 400, 'Photo manquante');
+    }
+    if (photo.length > TAILLE_MAX_PHOTO) {
+      return repondreErreur(res, 413, 'Photo trop lourde (300 Ko maximum)');
+    }
+    if (!FORMAT_PHOTO.test(photo)) {
+      return repondreErreur(res, 400, 'Format de photo invalide (JPEG, PNG ou WebP)');
+    }
+
+    const result = await db.query(
+      `UPDATE users
+          SET photo = $1, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $2 AND is_active = true
+        RETURNING id, email, full_name, role, photo`,
+      [photo, req.user.id]
+    );
+
+    if (result.rows.length === 0) {
+      return repondreErreur(res, 404, 'Utilisateur non trouvé');
+    }
+
+    return res.json({ success: true, user: formaterUtilisateur(result.rows[0]) });
+  } catch (error) {
+    console.error('Erreur updatePhoto:', error);
+    return repondreErreur(res, 500, "Erreur lors de l'enregistrement de la photo");
+  }
+};
+
+/**
+ * DELETE /api/auth/me/photo — supprime la photo du compte connecté
+ */
+const deletePhoto = async (req, res) => {
+  try {
+    const result = await db.query(
+      `UPDATE users
+          SET photo = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND is_active = true
+        RETURNING id, email, full_name, role, photo`,
+      [req.user.id]
+    );
+
+    if (result.rows.length === 0) {
+      return repondreErreur(res, 404, 'Utilisateur non trouvé');
+    }
+
+    return res.json({ success: true, user: formaterUtilisateur(result.rows[0]) });
+  } catch (error) {
+    console.error('Erreur deletePhoto:', error);
+    return repondreErreur(res, 500, 'Erreur lors de la suppression de la photo');
+  }
+};
+
+/**
+ * GET /api/auth/users/photos?emails=a@x.com,b@y.com — admin uniquement
+ * Photos des comptes PROFESSEUR correspondant à ces emails (affichage dans la
+ * liste des professeurs). Réponse : { photos: { "a@x.com": "data:image/..." } }
+ */
+const getPhotosProfs = async (req, res) => {
+  try {
+    const emails = String(req.query.emails || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 300);
+
+    if (emails.length === 0) {
+      return res.json({ success: true, photos: {} });
+    }
+
+    const result = await db.query(
+      `SELECT LOWER(email) AS email, photo
+         FROM users
+        WHERE is_active = true
+          AND role = 'prof'
+          AND photo IS NOT NULL
+          AND LOWER(email) = ANY($1::text[])`,
+      [emails]
+    );
+
+    const photos = {};
+    result.rows.forEach((ligne) => {
+      photos[ligne.email] = ligne.photo;
+    });
+
+    return res.json({ success: true, photos });
+  } catch (error) {
+    console.error('Erreur getPhotosProfs:', error);
+    return repondreErreur(res, 500, 'Erreur lors de la lecture des photos');
+  }
+};
+
 module.exports = {
   login,
   register,
@@ -463,4 +592,8 @@ module.exports = {
   logout,
   verifyToken,
   searchUsers,
+  getMe,
+  updatePhoto,
+  deletePhoto,
+  getPhotosProfs,
 };
