@@ -10,106 +10,68 @@ class LoginScreen extends StatelessWidget {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        color: const Color(0xFF5B9BB0),
+        color: const Color(0xFF5690A8), // Couleur de fond ajustée
         child: Stack(
           children: [
+            // ========= FORME ORGANIQUE DROITE =========
+            Positioned.fill(
+              child: CustomPaint(
+                painter: RightWavePainter(),
+              ),
+            ),
 
-            // ========= CERCLE BAS GAUCHE =========
+            // ========= ANNEAU BAS GAUCHE =========
             Positioned(
               left: -140,
               bottom: -140,
               child: Container(
-                width: 380,
-                height: 380,
+                width: 420,
+                height: 420,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: const Color(0xFF477B91), // Teinte plus foncée pour l'anneau
+                    width: 34,
+                  ),
                 ),
               ),
             ),
 
-            Positioned(
-              left: -80,
-              bottom: -80,
-              child: Container(
-                width: 280,
-                height: 280,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.08),
-                  shape: BoxShape.circle,
+            // ========= TEXTE EDUFLOW EN HAUT À GAUCHE =========
+            const Positioned(
+              top: 35,
+              left: 40,
+              child: Text(
+                "EduFlow",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
                 ),
               ),
             ),
 
-            // ========= CERCLE HAUT DROIT =========
-            Positioned(
-              top: -110,
-              right: -110,
-              child: Container(
-                width: 300,
-                height: 300,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.10),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-
-            Positioned(
-              top: 60,
-              right: -60,
-              child: Container(
-                width: 180,
-                height: 180,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.06),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-
-            // ========= CONTENU =========
+            // ========= CONTENU CENTRAL =========
             Center(
-              child: Transform.translate(
-                offset: const Offset(0, -50),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // ===== LOGO =====
+                  Image.asset(
+                    'assets/images/logo.png',
+                    width: 90,
+                    fit: BoxFit.contain,
+                  ),
 
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: EdgeInsets.only(left: 40),
-                        child: Text(
-                          "EduFlow",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 52,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: 50),
 
-                    const SizedBox(height: 40),
-
-                    // ===== LOGO =====
-                    Image.asset(
-                      'assets/images/logo.png',
-                      width: 90,
-                      fit: BoxFit.contain,
-                    ),
-
-                    const SizedBox(height: 50),
-
-                    // ===== FORM LOGIN (fonctionnalité conservée) =====
-                    const SizedBox(
-                      width: 300,
-                      child: LoginForm(),
-                    ),
-                  ],
-                ),
+                  // ===== FORM LOGIN =====
+                  const SizedBox(
+                    width: 300,
+                    child: LoginForm(),
+                  ),
+                ],
               ),
             ),
           ],
@@ -117,4 +79,51 @@ class LoginScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+// ========= DESSIN DE LA VAGUE À DROITE =========
+class RightWavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF4C839A) // Couleur de la vague droite
+      ..style = PaintingStyle.fill;
+
+    final path = Path();
+    // Point de départ en haut vers le milieu-droit
+    path.moveTo(size.width * 0.50, 0);
+
+    // Première courbe vers l'intérieur
+    path.quadraticBezierTo(
+      size.width * 0.56,
+      size.height * 0.14,
+      size.width * 0.76,
+      size.height * 0.16,
+    );
+
+    // Deuxième courbe descendant vers le milieu
+    path.quadraticBezierTo(
+      size.width * 0.94,
+      size.height * 0.18,
+      size.width * 0.82,
+      size.height * 0.42,
+    );
+
+    // Troisième courbe remontant légèrement vers le bord droit
+    path.quadraticBezierTo(
+      size.width * 0.72,
+      size.height * 0.64,
+      size.width,
+      size.height * 0.68,
+    );
+
+    // Fermeture de la forme en haut à droite
+    path.lineTo(size.width, 0);
+    path.close();
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

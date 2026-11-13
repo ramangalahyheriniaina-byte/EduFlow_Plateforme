@@ -7,13 +7,19 @@ import 'Administrateur/pages/cours/view_models/cours_view_model.dart';
 import 'Administrateur/pages/Dashboard/view_model/dashboard_view_model.dart';
 import 'Administrateur/pages/edt/view_model/edt_view_model.dart';
 
+import 'auth/services/bienvenue_service.dart';
 import 'auth/view/forgot_password_view.dart';
 import 'auth/view/login.dart';
 import 'auth/view/register_view.dart';
 import 'auth/view/welcome_view.dart';
 import 'auth/view_model/login_view_model.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // La page de bienvenue n'est affichée qu'à la première visite
+  final bienvenueDejaVue = await BienvenueService.dejaVue();
+
   runApp(
     MultiProvider(
       providers: [
@@ -23,20 +29,24 @@ void main() {
         ChangeNotifierProvider(create: (_) => DashboardViewModel()),
         ChangeNotifierProvider(create: (_) => LoginViewModel()),
       ],
-      child: const EduFlowApp(),
+      child: EduFlowApp(bienvenueDejaVue: bienvenueDejaVue),
     ),
   );
 }
 
 class EduFlowApp extends StatelessWidget {
-  const EduFlowApp({super.key});
+  /// true : la page de bienvenue a déjà été vue -> on ouvre la connexion.
+  final bool bienvenueDejaVue;
+
+  const EduFlowApp({super.key, this.bienvenueDejaVue = false});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'EduFlow',
-      initialRoute: '/welcome',
+      // Première visite : bienvenue. Ensuite : directement la connexion.
+      initialRoute: bienvenueDejaVue ? '/' : '/welcome',
 
       // Utilisation de onGenerateRoute pour gérer les paramètres
       onGenerateRoute: (settings) {

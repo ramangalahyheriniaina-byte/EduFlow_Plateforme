@@ -83,6 +83,7 @@ class _LoginFormState extends State<LoginForm> {
 
         const SizedBox(height: 20),
 
+        // ===== BOUTON PRINCIPAL =====
         SizedBox(
           width: 280,
           height: 42,
@@ -101,12 +102,16 @@ class _LoginFormState extends State<LoginForm> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text("SE CONNECTER"),
+                : const Text(
+                    "SE CONNECTER",
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
           ),
         ),
 
         const SizedBox(height: 10),
 
+        // ===== MOT DE PASSE OUBLIÉ =====
         SizedBox(
           width: 280,
           child: Align(
@@ -123,38 +128,48 @@ class _LoginFormState extends State<LoginForm> {
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 12,
-                  decoration: TextDecoration.underline,
                 ),
               ),
             ),
           ),
         ),
 
-        const SizedBox(height: 6),
+        const SizedBox(height: 28),
 
+        // ===== SECTION CRÉER UN COMPTE (AMÉLIORÉE) =====
         SizedBox(
           width: 280,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
             children: [
               const Text(
                 "Pas encore de compte ?",
-                style: TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pushNamed(context, '/register'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 24),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12.5,
                 ),
-                child: const Text(
-                  "Créer un compte",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    decoration: TextDecoration.underline,
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: 280,
+                height: 40,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pushNamed(context, '/register'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withOpacity(0.10),
+                    side: const BorderSide(color: Colors.white54, width: 1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  child: const Text(
+                    "Créer un compte",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.none,
+                    ),
                   ),
                 ),
               ),

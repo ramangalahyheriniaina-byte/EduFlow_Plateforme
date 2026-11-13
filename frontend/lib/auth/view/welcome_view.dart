@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // Pour SystemMouseCursors
 
+import '../services/bienvenue_service.dart';
+
 class WelcomeView extends StatefulWidget {
   const WelcomeView({super.key});
 
@@ -10,6 +12,14 @@ class WelcomeView extends StatefulWidget {
 
 class _WelcomeViewState extends State<WelcomeView> {
   bool _isHovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Première visite : on retient que la bienvenue a été affichée,
+    // elle ne sera plus proposée aux visites suivantes.
+    BienvenueService.marquerCommeVue();
+  }
 
   @override
   Widget build(BuildContext context) {
