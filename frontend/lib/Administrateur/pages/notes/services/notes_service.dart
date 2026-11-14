@@ -3,6 +3,7 @@
 // professeur du cours peut lire et écrire ses notes.
 import '../../../../core/services/api_service.dart';
 import '../models/note_cours_model.dart';
+import '../models/note_lecture_model.dart';
 
 class NotesService {
   final ApiService _api = ApiService();
@@ -32,5 +33,31 @@ class NotesService {
 
   Future<void> supprimer(int idNote) async {
     await _api.delete('/notes-cours/$idNote');
+  }
+
+  // ---------- Vue ADMINISTRATEUR (lecture seule, « fait » uniquement) ----------
+
+  /// Nombre de notes et dernière note de chaque professeur.
+  Future<List<ResumeNotesProf>> getResumeProfs() async {
+    final response = await _api.get('/notes-cours/profs');
+    if (response is! List) {
+      throw Exception('Format de réponse invalide (résumé des notes)');
+    }
+    return response
+        .whereType<Map>()
+        .map((e) => ResumeNotesProf.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  /// Notes « ce qui a été fait » d'un professeur, la plus récente d'abord.
+  Future<List<NoteLecture>> getNotesDuProf(int idProf) async {
+    final response = await _api.get('/notes-cours/prof/$idProf');
+    if (response is! List) {
+      throw Exception('Format de réponse invalide (notes du professeur)');
+    }
+    return response
+        .whereType<Map>()
+        .map((e) => NoteLecture.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 }

@@ -46,3 +46,25 @@ class NoteCoursResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class NoteLectureAdmin(BaseModel):
+    """
+    Note vue par l'administrateur : LECTURE SEULE et uniquement « ce qui a été
+    fait ». Le champ « à prévoir » n'existe volontairement pas ici : il ne peut
+    donc jamais être renvoyé à l'administrateur.
+    """
+    id_note: int
+    id_cours: int
+    date_note: date
+    fait: str
+    matiere: Optional[str] = None
+    classe: Optional[str] = None
+    updated_at: Optional[datetime] = None
+
+
+class ResumeNotesProf(BaseModel):
+    """Résumé des notes d'un professeur (liste de l'administrateur)"""
+    id_prof: int
+    nb_notes: int
+    derniere_note: Optional[date] = None

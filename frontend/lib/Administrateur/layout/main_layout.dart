@@ -11,6 +11,7 @@ import '../pages/edt/view/edt_view.dart';
 import '../pages/Dashboard/view/dashboard_view.dart';
 import '../pages/prof/view/prof_mes_cours_view.dart';
 import '../pages/notes/view/notes_cours_view.dart';
+import '../pages/notes/view/notes_profs_view.dart';
 
 import '../pages/cours/view_models/cours_view_model.dart';
 import '../pages/edt/view_model/edt_view_model.dart';
@@ -305,6 +306,10 @@ class _MainLayoutState extends State<MainLayout> {
         case Routes.programme:
           // Admin : création/modification. Étudiant et prof : lecture seule.
           content = EdtView(readOnly: !_isAdmin);
+          break;
+        case Routes.notesProfs:
+          // Réservé à l'administrateur (les autres rôles sont ramenés à l'emploi du temps)
+          content = const NotesProfsView();
           break;
         case Routes.notesCours:
           content = NotesCoursView(
@@ -671,6 +676,9 @@ class SidebarWithYear extends StatelessWidget {
         navVM,
         !needsInitialization && coursVM.cours.isNotEmpty,
       ),
+      espace,
+      _menuItem(context, "Notes des profs", Icons.fact_check_rounded,
+          Routes.notesProfs, navVM, !needsInitialization),
       espace,
       _menuItem(context, "Dashboard", Icons.dashboard_rounded,
           Routes.dashboard, navVM, true),
