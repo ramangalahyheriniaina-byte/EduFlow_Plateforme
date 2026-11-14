@@ -7,6 +7,7 @@ from app.models.prof import Prof
 from app.models.matiere import Matiere
 from app.models.cours import Cours, StatutCours
 from app.models.seance import Seance, StatutSeance
+from app.models.note_cours import NoteCours
 
 __all__ = [
     "AnneeScolaire",
@@ -16,5 +17,6 @@ __all__ = [
     "Cours",
     "StatutCours",
     "Seance",
-    "StatutSeance"
+    "StatutSeance",
+    "NoteCours"
 ]

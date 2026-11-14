@@ -33,6 +33,10 @@ class Cours(Base):
     seances = relationship(
         "Seance", back_populates="cours", cascade="all, delete-orphan"
     )
+    # Notes du professeur : supprimées avec le cours
+    notes = relationship(
+        "NoteCours", back_populates="cours", cascade="all, delete-orphan"
+    )
 
     def __repr__(self):
         return f"<Cours(id={self.id_cours}, statut={self.statut}, cumul={self.cumul})>"

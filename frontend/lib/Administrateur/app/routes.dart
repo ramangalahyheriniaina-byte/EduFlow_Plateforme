@@ -94,5 +94,6 @@ class Routes {
   static const String programme = 'edt';
   static const String dashboard = 'dashboard';
   static const String mesCours = 'mes_cours'; // page « Mes cours » (professeur)
+  static const String notesCours = 'notes_cours'; // page « Notes de cours » (professeur)
   static const String logout = '/logout';
 }

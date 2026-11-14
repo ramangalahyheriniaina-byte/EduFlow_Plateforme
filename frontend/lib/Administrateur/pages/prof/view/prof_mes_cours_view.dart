@@ -16,6 +16,7 @@ import '../../../core/status_enum.dart';
 import '../../../../core/widgets/avatar_utilisateur.dart';
 import '../../cours/models/cours_model.dart';
 import '../../cours/models/prof_model.dart';
+import '../prof_identite.dart';
 import '../../edt/Model/edtModel.dart';
 import '../../edt/view_model/edt_view_model.dart';
 
@@ -70,45 +71,12 @@ class _ProfMesCoursViewState extends State<ProfMesCoursView> {
 
   // ========== OUTILS ==========
 
-  /// Nom normalisé : minuscules, sans accents, mots triés.
-  String _cleNom(String nom) {
-    const accents = {
-      'à': 'a', 'â': 'a', 'ä': 'a',
-      'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
-      'î': 'i', 'ï': 'i',
-      'ô': 'o', 'ö': 'o',
-      'ù': 'u', 'û': 'u', 'ü': 'u',
-      'ç': 'c',
-    };
-    final buffer = StringBuffer();
-    for (final c in nom.toLowerCase().split('')) {
-      buffer.write(accents[c] ?? c);
-    }
-    final mots = buffer
-        .toString()
-        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
-        .split(' ')
-        .where((m) => m.isNotEmpty)
-        .toList()
-      ..sort();
-    return mots.join(' ');
-  }
-
-  /// Cette fiche professeur est-elle celle du compte connecté ?
-  /// - fiche avec email : l'email doit être celui du compte (fiable)
-  /// - ancienne fiche sans email : rapprochement par le nom (secours)
-  bool _estMoi(Prof? prof) {
-    if (prof == null) return false;
-
-    final emailProf = (prof.email ?? '').trim().toLowerCase();
-    final monEmail = widget.userEmail.trim().toLowerCase();
-
-    if (emailProf.isNotEmpty) {
-      return monEmail.isNotEmpty && emailProf == monEmail;
-    }
-
-    return _cleNom(prof.nomProf) == _cleNom(widget.userName);
-  }
+  /// Cette fiche professeur est-elle celle du compte connecté ? (règle partagée)
+  bool _estMoi(Prof? prof) => profCorrespondAuCompte(
+        prof,
+        email: widget.userEmail,
+        nom: widget.userName,
+      );
 
   String _deuxChiffres(int n) => n.toString().padLeft(2, '0');
 

@@ -10,6 +10,7 @@ import '../pages/cours/view/upload_pdf.dart';
 import '../pages/edt/view/edt_view.dart';
 import '../pages/Dashboard/view/dashboard_view.dart';
 import '../pages/prof/view/prof_mes_cours_view.dart';
+import '../pages/notes/view/notes_cours_view.dart';
 
 import '../pages/cours/view_models/cours_view_model.dart';
 import '../pages/edt/view_model/edt_view_model.dart';
@@ -295,7 +296,7 @@ class _MainLayoutState extends State<MainLayout> {
       String route = navVM.currentRoute;
       if (!_isAdmin) {
         final autorisees = _isProf
-            ? [Routes.programme, Routes.mesCours]
+            ? [Routes.programme, Routes.mesCours, Routes.notesCours]
             : [Routes.programme];
         if (!autorisees.contains(route)) route = Routes.programme;
       }
@@ -304,6 +305,12 @@ class _MainLayoutState extends State<MainLayout> {
         case Routes.programme:
           // Admin : création/modification. Étudiant et prof : lecture seule.
           content = EdtView(readOnly: !_isAdmin);
+          break;
+        case Routes.notesCours:
+          content = NotesCoursView(
+            userName: widget.userName,
+            userEmail: widget.userEmail,
+          );
           break;
         case Routes.mesCours:
           content = ProfMesCoursView(
@@ -645,6 +652,9 @@ class SidebarWithYear extends StatelessWidget {
         espace,
         _menuItem(context, "Mes cours", Icons.menu_book_rounded,
             Routes.mesCours, navVM, true),
+        espace,
+        _menuItem(context, "Notes de cours", Icons.edit_note_rounded,
+            Routes.notesCours, navVM, true),
       ];
     }
 
