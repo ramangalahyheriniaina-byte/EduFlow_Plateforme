@@ -11,6 +11,12 @@ from gemini_client import call_gemini
 from niveau import cle_niveau, detecter_niveaux, libelle_pour_cle, normaliser
 from pdf_extractor import extract_pdf, extract_text
 from prompt_builder import create_block_prompt
+from etudiants_pdf import (
+    extraire_etudiants_tableau,
+    extraire_etudiants_texte,
+    normaliser_fiches,
+    prompt_etudiants,
+)
 from structure_tableau import LONGUEUR_MAX_NOM, extraire_matieres_tableau
 
 app = Flask(__name__)
@@ -24,6 +30,9 @@ ALLOWED_EXTENSIONS = {"pdf"}
 # Un bloc ne mélange jamais deux niveaux. Peu d'appels = moins de risque de
 # dépasser le quota Gemini (offre gratuite : environ 5 requêtes par minute).
 BLOCK_SIZE = int(os.getenv("BLOCK_SIZE", "40"))
+# Listes d'étudiants lues par l'IA : lignes courtes, donc des blocs plus grands
+# (moins d'appels = moins de risque de dépasser le quota Gemini)
+BLOCK_SIZE_ETUDIANTS = int(os.getenv("BLOCK_SIZE_ETUDIANTS", "80"))
 # Si le PDF indique des crédits au lieu des heures : heures = crédits × ce facteur
 CREDITS_VERS_HEURES = float(os.getenv("CREDITS_VERS_HEURES", "12"))
 # Nombre d'essais par appel à l'IA (erreurs réseau, surcharge, quota passager)
@@ -353,6 +362,69 @@ def analyser_programme(filepath, niveau_force=None):
     }
 
 
+def analyser_etudiants(filepath):
+    """
+    Lit la liste des étudiants d'un PDF (nom complet, filière, niveau/classe, email).
+
+    1) tableau : lecture directe ; 2) lignes « champs séparés + email » : lecture
+    directe ; 3) le reste est confié à l'IA (par blocs, avec reprises).
+    """
+    df = extract_pdf(filepath)
+    print(f"📊 PDF extrait: {len(df)} lignes")
+
+    fiches = extraire_etudiants_tableau(df)
+    if fiches:
+        print(f"📋 Tableau lu directement : {len(fiches)} étudiant(s), IA non nécessaire")
+        return {"mode": "tableau", "etudiants": normaliser_fiches(fiches)}
+
+    lignes = _lignes_du_document(df)
+    fiches, non_lues = extraire_etudiants_texte(lignes)
+    mode = "texte"
+
+    # Lignes à confier à l'IA : celles qu'on n'a pas su lire (ou tout le texte
+    # si aucune ligne ne contient d'email). On ignore celles sans lettres/chiffres.
+    a_confier = [ligne for ligne in non_lues if re.search(r"[A-Za-zÀ-ÿ]{2}", ligne)]
+    if a_confier and (not fiches or any("@" in ligne for ligne in a_confier)):
+        mode = "ia"
+        print(f"🤖 {len(a_confier)} ligne(s) confiée(s) à l'IA")
+        debut_analyse = time.monotonic()
+        echecs = 0
+        quota = False
+        taille = max(BLOCK_SIZE_ETUDIANTS, 20)
+
+        for debut in range(0, len(a_confier), taille):
+            bloc = a_confier[debut: debut + taille]
+            numero = debut // taille + 1
+            print(f"📝 Bloc {numero} : {len(bloc)} ligne(s)")
+            try:
+                donnees = _appeler_gemini_avec_reprises(prompt_etudiants(bloc), debut_analyse)
+            except Exception as erreur:  # noqa: BLE001
+                print(f"   ❌ Bloc {numero} abandonné : {str(erreur)[:160]}")
+                echecs += 1
+                quota = quota or _est_erreur_quota(erreur)
+                continue
+
+            liste = donnees.get("etudiants") if isinstance(donnees, dict) else None
+            if isinstance(liste, list):
+                print(f"   ✅ {len(liste)} étudiant(s)")
+                fiches.extend(e for e in liste if isinstance(e, dict))
+
+        if echecs:
+            if quota:
+                raise AnalyseIncomplete(
+                    "Quota Gemini dépassé : attendez environ une minute puis réessayez. "
+                    "Aucun étudiant n'a été importé."
+                )
+            raise AnalyseIncomplete(
+                "L'analyse IA est incomplète (service Gemini indisponible ou surchargé). "
+                "Aucun étudiant n'a été importé, réessayez dans quelques instants."
+            )
+    else:
+        print(f"📄 Lignes lues directement : {len(fiches)} étudiant(s)")
+
+    return {"mode": mode, "etudiants": normaliser_fiches(fiches)}
+
+
 def _sauvegarder_pdf():
     """Enregistre le PDF reçu. Retourne (chemin, None) ou (None, réponse d'erreur)."""
     if "file" not in request.files:
@@ -419,6 +491,45 @@ def upload_pdf():
         _supprimer_fichier(filepath)
 
 
+@app.route("/upload-etudiants", methods=["POST"])
+def upload_etudiants():
+    """Lit la liste des étudiants d'un PDF et la renvoie pour aperçu (rien n'est enregistré ici)."""
+    filepath = None
+    try:
+        print("🔄 Réception de la liste d'étudiants (PDF)...")
+        filepath, erreur = _sauvegarder_pdf()
+        if erreur:
+            return erreur
+
+        try:
+            resultat = analyser_etudiants(filepath)
+        except AnalyseIncomplete as erreur_ia:
+            print(f"❌ {erreur_ia}")
+            return jsonify({"error": str(erreur_ia)}), 502
+        except ValueError as erreur_pdf:
+            return jsonify({"error": f"Erreur extraction PDF: {erreur_pdf}"}), 500
+
+        etudiants = resultat["etudiants"]
+        sans_email = sum(1 for e in etudiants if not e["email"])
+        print(f"✅ {len(etudiants)} étudiant(s) lus ({resultat['mode']}), {sans_email} sans email")
+
+        return jsonify(
+            {
+                "mode": resultat["mode"],
+                "etudiants": etudiants,
+                "sans_email": sans_email,
+            }
+        ), 200
+
+    except Exception as e:  # noqa: BLE001
+        import traceback
+
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+    finally:
+        _supprimer_fichier(filepath)
+
+
 @app.route("/debug", methods=["POST"])
 def debug_upload():
     """Même analyse que /upload, avec le détail (mode, niveaux, totaux par niveau)."""
@@ -468,6 +579,7 @@ if __name__ == "__main__":
     print("📡 Endpoints disponibles :")
     print("   - GET  /health")
     print("   - POST /upload   (champ optionnel : niveau)")
+    print("   - POST /upload-etudiants")
     print("   - POST /debug")
     print(f"⚙️  Taille des blocs : {BLOCK_SIZE} lignes")
     print(f"⚙️  Limite Gemini : {GEMINI_REQUETES_PAR_MINUTE:g} requêtes/minute")

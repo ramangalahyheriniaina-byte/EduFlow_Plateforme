@@ -8,6 +8,7 @@ from app.routers import matiere
 from app.routers import cours
 from app.routers import seance
 from app.routers import note_cours
+from app.routers import etudiant
 
 __all__ = [
     "annee_scolaire",
@@ -16,5 +17,6 @@ __all__ = [
     "matiere",
     "cours",
     "seance",
-    "note_cours"
+    "note_cours",
+    "etudiant"
 ]

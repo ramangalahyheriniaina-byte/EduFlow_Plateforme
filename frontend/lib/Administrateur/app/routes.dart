@@ -95,6 +95,7 @@ class Routes {
   static const String dashboard = 'dashboard';
   static const String mesCours = 'mes_cours'; // page « Mes cours » (professeur)
   static const String notesCours = 'notes_cours'; // page « Notes de cours » (professeur)
+  static const String etudiants = 'etudiants'; // page « Étudiants » (administrateur)
   static const String notesProfs = 'notes_profs'; // page « Notes des profs » (administrateur, lecture seule)
   static const String logout = '/logout';
 }

@@ -13,7 +13,11 @@ class EdtView extends StatefulWidget {
   /// d'ajout de séance. false : administrateur (création possible).
   final bool readOnly;
 
-  const EdtView({super.key, this.readOnly = false});
+  /// Classe affichée au départ en consultation (celle de l'étudiant connecté).
+  /// Si elle est inconnue, la première classe est affichée.
+  final int? classeParDefautId;
+
+  const EdtView({super.key, this.readOnly = false, this.classeParDefautId});
 
   @override
   State<EdtView> createState() => _EdtViewState();
@@ -78,7 +82,13 @@ class _EdtViewState extends State<EdtView> {
         coursVM.classes.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && edtVM.selectedClasse == null) {
-          edtVM.changerClasse(coursVM.classes.first);
+          final classes = coursVM.classes;
+          edtVM.changerClasse(
+            classes.firstWhere(
+              (c) => c.idClasse == widget.classeParDefautId,
+              orElse: () => classes.first,
+            ),
+          );
         }
       });
     }
