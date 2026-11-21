@@ -9,6 +9,9 @@ from app.models.cours import Cours, StatutCours
 from app.models.seance import Seance, StatutSeance
 from app.models.note_cours import NoteCours
 from app.models.etudiant import Etudiant, EtudiantHistorique
+from app.models.messenger import (
+    MsgConversation, MsgSource, MsgMembre, MsgMessage, MsgReaction,
+)
 
 __all__ = [
     "AnneeScolaire",
@@ -21,5 +24,10 @@ __all__ = [
     "StatutSeance",
     "NoteCours",
     "Etudiant",
-    "EtudiantHistorique"
+    "EtudiantHistorique",
+    "MsgConversation",
+    "MsgSource",
+    "MsgMembre",
+    "MsgMessage",
+    "MsgReaction",
 ]

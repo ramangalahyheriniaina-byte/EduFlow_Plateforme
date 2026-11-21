@@ -97,5 +97,6 @@ class Routes {
   static const String notesCours = 'notes_cours'; // page « Notes de cours » (professeur)
   static const String etudiants = 'etudiants'; // page « Étudiants » (administrateur)
   static const String notesProfs = 'notes_profs'; // page « Notes des profs » (administrateur, lecture seule)
+  static const String messenger = 'messenger'; // page « Messenger » (administrateur d'abord)
   static const String logout = '/logout';
 }

@@ -14,6 +14,8 @@ import '../pages/notes/view/notes_cours_view.dart';
 import '../pages/notes/view/notes_profs_view.dart';
 import '../pages/etudiants/view/etudiants_view.dart';
 import '../pages/etudiants/services/etudiants_service.dart';
+import '../pages/messenger/view/messenger_view.dart';
+import '../pages/messenger/view_model/messenger_view_model.dart';
 
 import '../pages/cours/view_models/cours_view_model.dart';
 import '../pages/edt/view_model/edt_view_model.dart';
@@ -77,6 +79,14 @@ class _MainLayoutState extends State<MainLayout> {
     _photo = widget.userPhoto;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkSetupStatus();
+      // Messenger (tous les rôles) : démarre le rafraîchissement des messages,
+      // ce qui alimente la pastille « non lus » du menu.
+      if (widget.userEmail.isNotEmpty) {
+        context.read<MessengerViewModel>().demarrer(
+              email: widget.userEmail,
+              nom: widget.userName,
+            );
+      }
     });
   }
 
@@ -244,6 +254,7 @@ class _MainLayoutState extends State<MainLayout> {
     final coursVM = context.read<CoursViewModel>();
     coursVM.reset();
     coursVM.resetSetupCheck();
+    context.read<MessengerViewModel>().arreter();
     context.read<LoginViewModel>().logout();
 
     Navigator.of(context).pushAndRemoveUntil(
@@ -317,8 +328,8 @@ class _MainLayoutState extends State<MainLayout> {
       String route = navVM.currentRoute;
       if (!_isAdmin) {
         final autorisees = _isProf
-            ? [Routes.programme, Routes.mesCours, Routes.notesCours]
-            : [Routes.programme];
+            ? [Routes.programme, Routes.mesCours, Routes.notesCours, Routes.messenger]
+            : [Routes.programme, Routes.messenger];
         if (!autorisees.contains(route)) route = Routes.programme;
       }
       titrePage = _titrePage(route);
@@ -338,6 +349,14 @@ class _MainLayoutState extends State<MainLayout> {
         case Routes.notesProfs:
           // Réservé à l'administrateur (les autres rôles sont ramenés à l'emploi du temps)
           content = const NotesProfsView();
+          break;
+        case Routes.messenger:
+          // Tous les rôles : admin et professeur créent des groupes, l'étudiant les rejoint
+          content = MessengerView(
+            userEmail: widget.userEmail,
+            userName: widget.userName,
+            peutCreer: _isAdmin || _isProf,
+          );
           break;
         case Routes.notesCours:
           content = NotesCoursView(
@@ -365,7 +384,10 @@ class _MainLayoutState extends State<MainLayout> {
       }
     }
 
-    final contenu = _ContenuAdaptatif(child: content);
+    // Le Messenger s'adapte seul (téléphone compris) : pas de largeur minimale forcée.
+    final contenu = (!_needsInitialization && !_needsUpload && navVM.currentRoute == Routes.messenger)
+        ? content
+        : _ContenuAdaptatif(child: content);
 
     // Mise en page ADAPTATIVE :
     //  - grand écran  : barre latérale complète ;
@@ -441,6 +463,8 @@ class _MainLayoutState extends State<MainLayout> {
         return 'Étudiants';
       case Routes.notesProfs:
         return 'Notes des profs';
+      case Routes.messenger:
+        return 'Messenger';
       case Routes.notesCours:
         return 'Notes de cours';
       case Routes.mesCours:
@@ -828,9 +852,9 @@ class SidebarWithYear extends StatelessWidget {
 
   // ---------------------------------------------------------------- menu
   /// Entrées du menu selon le rôle.
-  /// - admin    : Cours, Emploi du temps, Étudiants, Notes des profs, Dashboard
-  /// - prof     : Emploi du temps, Mes cours, Notes de cours
-  /// - étudiant : Emploi du temps
+  /// - admin    : Cours, Emploi du temps, Étudiants, Notes des profs, Messenger, Dashboard
+  /// - prof     : Emploi du temps, Mes cours, Notes de cours, Messenger
+  /// - étudiant : Emploi du temps, Messenger
   List<Widget> _menuItems(
     BuildContext context,
     NavigationViewModel navVM,
@@ -842,6 +866,10 @@ class SidebarWithYear extends StatelessWidget {
       return [
         _menuItem(context, "Emploi du temps", Icons.calendar_month_rounded,
             Routes.programme, navVM, true),
+        espace,
+        _menuItem(context, "Messenger", Icons.forum_rounded, Routes.messenger,
+            navVM, true,
+            badge: context.watch<MessengerViewModel>().totalNonLus),
       ];
     }
 
@@ -855,6 +883,10 @@ class SidebarWithYear extends StatelessWidget {
         espace,
         _menuItem(context, "Notes de cours", Icons.edit_note_rounded,
             Routes.notesCours, navVM, true),
+        espace,
+        _menuItem(context, "Messenger", Icons.forum_rounded, Routes.messenger,
+            navVM, true,
+            badge: context.watch<MessengerViewModel>().totalNonLus),
       ];
     }
 
@@ -878,6 +910,10 @@ class SidebarWithYear extends StatelessWidget {
       _menuItem(context, "Notes des profs", Icons.fact_check_rounded,
           Routes.notesProfs, navVM, !needsInitialization),
       espace,
+      _menuItem(context, "Messenger", Icons.forum_rounded, Routes.messenger,
+          navVM, !needsInitialization,
+          badge: context.watch<MessengerViewModel>().totalNonLus),
+      espace,
       _menuItem(context, "Dashboard", Icons.dashboard_rounded,
           Routes.dashboard, navVM, true),
     ];
@@ -892,6 +928,7 @@ class SidebarWithYear extends StatelessWidget {
     bool enabled, {
     bool isDanger = false,
     VoidCallback? customOnTap,
+    int badge = 0,
   }) {
     final isActive = navVM.currentRoute == route;
 
@@ -930,7 +967,11 @@ class SidebarWithYear extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 14),
             decoration: decoration,
-            child: Icon(icon, color: couleurIcone, size: 24),
+            child: Badge(
+              isLabelVisible: badge > 0,
+              label: Text(badge > 99 ? '99+' : '$badge'),
+              child: Icon(icon, color: couleurIcone, size: 24),
+            ),
           ),
         ),
       );
@@ -963,7 +1004,24 @@ class SidebarWithYear extends StatelessWidget {
                 ),
               ),
             ),
-            if (isActive)
+            if (badge > 0)
+              Container(
+                margin: const EdgeInsets.only(left: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  badge > 99 ? '99+' : '$badge',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            if (isActive && badge == 0)
               const Icon(
                 Icons.circle,
                 size: 7,

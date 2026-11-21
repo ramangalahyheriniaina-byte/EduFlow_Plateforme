@@ -16,6 +16,7 @@ from app.routers import (
     seance,
     note_cours,
     etudiant,
+    messenger,
     setup  # ✅ Ajout du router setup ici
 )
 
@@ -119,6 +120,7 @@ app.include_router(cours.router, prefix=settings.API_V1_PREFIX)
 app.include_router(seance.router, prefix=settings.API_V1_PREFIX)
 app.include_router(note_cours.router, prefix=settings.API_V1_PREFIX)
 app.include_router(etudiant.router, prefix=settings.API_V1_PREFIX)
+app.include_router(messenger.router, prefix=settings.API_V1_PREFIX)
 app.include_router(setup.router, prefix=settings.API_V1_PREFIX)  # ✅ Inclusion du router setup
 
 @app.get("/")

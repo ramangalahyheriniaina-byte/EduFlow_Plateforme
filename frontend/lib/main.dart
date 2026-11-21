@@ -6,6 +6,7 @@ import 'Administrateur/layout/main_layout.dart';
 import 'Administrateur/pages/cours/view_models/cours_view_model.dart';
 import 'Administrateur/pages/Dashboard/view_model/dashboard_view_model.dart';
 import 'Administrateur/pages/edt/view_model/edt_view_model.dart';
+import 'Administrateur/pages/messenger/view_model/messenger_view_model.dart';
 
 import 'auth/services/bienvenue_service.dart';
 import 'auth/view/forgot_password_view.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => EdtViewModel()),
         ChangeNotifierProvider(create: (_) => DashboardViewModel()),
         ChangeNotifierProvider(create: (_) => LoginViewModel()),
+        ChangeNotifierProvider(create: (_) => MessengerViewModel()),
       ],
       child: EduFlowApp(bienvenueDejaVue: bienvenueDejaVue),
     ),
