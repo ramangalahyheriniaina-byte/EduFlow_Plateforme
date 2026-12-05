@@ -569,43 +569,78 @@ class SidebarWithYear extends StatelessWidget {
         ),
       ),
       child: SafeArea(
-        // La barre DÉFILE quand l'écran est trop court : plus rien n'est caché
-        // (en-tête, menu et pied restent accessibles).
+        // En-tête (profil) et pied (statut + déconnexion) sont FIXES ;
+        // seul le MENU défile quand l'écran est trop court.
         child: LayoutBuilder(
-          builder: (context, contraintes) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: contraintes.maxHeight),
-              child: IntrinsicHeight(
-                child: Column(
-                  children: [
-                    compact ? _enteteCompact(context) : _enteteComplet(context),
+          builder: (context, contraintes) {
+            // En-tête (profil) et pied (statut + déconnexion) restent FIXES ;
+            // seul le menu défile. Dernier recours : si l'écran est vraiment
+            // trop court pour afficher en-tête + pied + un bout de menu,
+            // toute la barre défile (sinon le menu serait inaccessible).
+            final hauteur = contraintes.maxHeight;
+            final hauteurFixe = compact ? 225.0 : 470.0; // en-tête + pied
+            const hauteurMiniMenu = 120.0;
+            final toutDefile = hauteur < hauteurFixe + hauteurMiniMenu;
 
-                    /// SÉPARATEUR
-                    Container(
-                      margin: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
-                      height: 1,
-                      color: Colors.white.withOpacity(0.1),
-                    ),
+            final entete = compact ? _enteteCompact(context) : _enteteComplet(context);
+            final pied = compact ? _piedCompact(context, navVM) : _piedComplet(context, navVM);
 
-                    SizedBox(height: compact ? 12 : 20),
+            final separateur = Container(
+              margin: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
+              height: 1,
+              color: Colors.white.withOpacity(0.1),
+            );
 
-                    /// MENU
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 14),
-                      child: Column(
-                        children: _menuItems(context, navVM, coursVM),
-                      ),
-                    ),
-
-                    /// Espace flexible : le pied reste en bas quand il y a de la place
-                    const Spacer(),
-
-                    compact ? _piedCompact(context, navVM) : _piedComplet(context, navVM),
-                  ],
-                ),
+            final menu = Padding(
+              // Pas de marge à droite : l'onglet actif doit toucher le
+              // bord de la barre pour « fusionner » avec la page.
+              padding: EdgeInsets.only(left: compact ? 8 : 14),
+              child: Column(
+                children: _menuItems(context, navVM, coursVM),
               ),
-            ),
-          ),
+            );
+
+            if (toutDefile) {
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: contraintes.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        entete,
+                        separateur,
+                        SizedBox(height: compact ? 12 : 20),
+                        menu,
+                        const Spacer(),
+                        pied,
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Column(
+              children: [
+                // ---- FIXE : profil ----
+                entete,
+                separateur,
+
+                // ---- DÉFILANT : menu ----
+                Expanded(
+                  child: SingleChildScrollView(
+                    // Marge haut/bas : laisse la place aux coins concaves de
+                    // l'onglet actif (sinon ils sont coupés par le défilement).
+                    padding: EdgeInsets.symmetric(vertical: compact ? 12 : 20),
+                    child: menu,
+                  ),
+                ),
+
+                // ---- FIXE : statut + déconnexion ----
+                pied,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -919,6 +954,21 @@ class SidebarWithYear extends StatelessWidget {
     ];
   }
 
+  /// Couleur de fond de la page affichée à droite de la barre : l'onglet actif
+  /// prend cette couleur pour se « fondre » dans la page.
+  Color _couleurPage(String route) {
+    switch (route) {
+      case Routes.cours:
+        return const Color(0xFFF5F7FA);
+      case Routes.messenger:
+        return Colors.white;
+      default:
+        return const Color(0xFFF8FAFC);
+    }
+  }
+
+  static const Color _bleuOnglet = Color(0xFF4F8CA8);
+
   Widget _menuItem(
     BuildContext context,
     String title,
@@ -930,6 +980,7 @@ class SidebarWithYear extends StatelessWidget {
     VoidCallback? customOnTap,
     int badge = 0,
   }) {
+    const hauteurItem = 52.0;
     final isActive = navVM.currentRoute == route;
 
     void action() {
@@ -943,93 +994,187 @@ class SidebarWithYear extends StatelessWidget {
       }
     }
 
-    final decoration = BoxDecoration(
-      color: isActive ? Colors.white.withOpacity(0.18) : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      border: isActive
-          ? Border.all(color: Colors.white.withOpacity(0.25), width: 1)
-          : null,
-    );
+    final couleurOnglet = _couleurPage(route);
+    final rayonGauche = hauteurItem / 2;
 
-    final couleurIcone = isDanger
-        ? Colors.red
-        : (enabled ? Colors.white : Colors.white.withOpacity(0.4));
+    // L'onglet apparaît / disparaît en douceur quand on change de page.
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: isActive ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, _) {
+        final couleurContenu = isDanger
+            ? Colors.red
+            : !enabled
+                ? Colors.white.withOpacity(0.4)
+                : Color.lerp(Colors.white, _bleuOnglet, t)!;
 
-    // ----- Barre compacte : icône seule + infobulle -----
-    if (compact) {
-      return Tooltip(
-        message: title,
-        child: InkWell(
-          onTap: enabled ? action : null,
-          borderRadius: BorderRadius.circular(14),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: decoration,
-            child: Badge(
-              isLabelVisible: badge > 0,
-              label: Text(badge > 99 ? '99+' : '$badge'),
-              child: Icon(icon, color: couleurIcone, size: 24),
-            ),
-          ),
-        ),
-      );
-    }
-
-    // ----- Barre complète -----
-    return InkWell(
-      onTap: enabled ? action : null,
-      borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: decoration,
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              color: isDanger ? Colors.red : Colors.white,
-              size: 22,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                title,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: enabled ? Colors.white : Colors.white.withOpacity(0.4),
-                  fontSize: 14,
-                  fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+        final contenu = compact
+            // ----- Barre compacte : icône seule + infobulle -----
+            ? Center(
+                child: Badge(
+                  isLabelVisible: badge > 0,
+                  label: Text(badge > 99 ? '99+' : '$badge'),
+                  child: Icon(icon, color: couleurContenu, size: 24),
                 ),
-              ),
-            ),
-            if (badge > 0)
-              Container(
-                margin: const EdgeInsets.only(left: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEF4444),
-                  borderRadius: BorderRadius.circular(20),
+              )
+            // ----- Barre complète -----
+            : Padding(
+                padding: const EdgeInsets.only(left: 20, right: 16),
+                child: Row(
+                  children: [
+                    Icon(icon, color: couleurContenu, size: 22),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        title,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: couleurContenu,
+                          fontSize: 14,
+                          fontWeight:
+                              isActive ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    if (badge > 0)
+                      Container(
+                        margin: const EdgeInsets.only(left: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          badge > 99 ? '99+' : '$badge',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                child: Text(
-                  badge > 99 ? '99+' : '$badge',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+              );
+
+        final item = SizedBox(
+          width: double.infinity,
+          height: hauteurItem,
+          child: Stack(
+            clipBehavior: Clip.none, // les coins concaves dépassent en haut/bas
+            children: [
+              // Fond de l'onglet (couleur de la page + coins concaves)
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _OngletPainter(
+                    couleur: couleurOnglet,
+                    progression: t,
+                    rayonCoin: compact ? 12 : 18,
                   ),
                 ),
               ),
-            if (isActive && badge == 0)
-              const Icon(
-                Icons.circle,
-                size: 7,
-                color: Colors.white,
+              // Zone cliquable
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: enabled ? action : null,
+                    customBorder: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.horizontal(
+                        left: Radius.circular(rayonGauche),
+                      ),
+                    ),
+                    hoverColor: Colors.white.withOpacity(isActive ? 0 : 0.10),
+                    splashColor: Colors.white.withOpacity(0.12),
+                    highlightColor: Colors.white.withOpacity(0.06),
+                    child: contenu,
+                  ),
+                ),
               ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+
+        return compact ? Tooltip(message: title, child: item) : item;
+      },
     );
   }
+}
+
+// ======================================================================
+// Onglet actif de la barre latérale
+// ----------------------------------------------------------------------
+// Forme : demi-cercle à gauche, collé au bord droit de la barre, avec deux
+// coins concaves (en haut et en bas) qui le raccordent à la page.
+// ======================================================================
+class _OngletPainter extends CustomPainter {
+  final Color couleur;
+
+  /// 0 = invisible, 1 = onglet complet (sert à l'animation).
+  final double progression;
+
+  /// Rayon des coins concaves à droite.
+  final double rayonCoin;
+
+  const _OngletPainter({
+    required this.couleur,
+    required this.progression,
+    required this.rayonCoin,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progression <= 0) return;
+
+    final w = size.width;
+    final h = size.height;
+    final rg = h / 2; // rayon de l'arrondi gauche (forme « pilule »)
+    final r = rayonCoin * progression;
+
+    // Corps : pilule à gauche, bord droit droit
+    final corps = Path()
+      ..moveTo(rg, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, h)
+      ..lineTo(rg, h)
+      ..arcToPoint(Offset(rg, 0), radius: Radius.circular(rg), clockwise: true)
+      ..close();
+
+    // Coin concave du haut
+    final haut = Path()
+      ..moveTo(w, 0)
+      ..lineTo(w - r, 0)
+      ..arcToPoint(Offset(w, -r), radius: Radius.circular(r), clockwise: false)
+      ..close();
+
+    // Coin concave du bas
+    final bas = Path()
+      ..moveTo(w, h)
+      ..lineTo(w - r, h)
+      ..arcToPoint(Offset(w, h + r), radius: Radius.circular(r), clockwise: true)
+      ..close();
+
+    // Union en un seul tracé : pas de couture ni de double opacité
+    final forme = Path.combine(
+      PathOperation.union,
+      Path.combine(PathOperation.union, corps, haut),
+      bas,
+    );
+
+    canvas.drawPath(
+      forme,
+      Paint()
+        ..color = couleur.withOpacity(progression.clamp(0.0, 1.0))
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OngletPainter old) =>
+      old.couleur != couleur ||
+      old.progression != progression ||
+      old.rayonCoin != rayonCoin;
 }
